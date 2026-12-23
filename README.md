@@ -34,7 +34,7 @@ Bug reports, trials on servers we have not tried, and pull requests are welcome.
 - **Proposing a feature:** open an issue before writing code. [docs/product.md](docs/product.md) describes the scope, the screen layout and the decisions already made.
 - **Sending a change:** fork the repository, make a branch from `master`, and open a pull request that says what changes and how you tested it. Keep one subject per pull request.
 
-A license has not been chosen yet.
+By sending a change you agree that it is published under the [MIT License](LICENSE), like the rest of Butterfile.
 
 ### Setting up
 
@@ -102,3 +102,7 @@ To publish a release, a maintainer sets the version in `app/src-tauri/tauri.conf
 ## Where your data is
 
 Saved servers and approved server keys are in `%APPDATA%\app.butterfile\settings.json`. Passwords are in Windows Credential Manager.
+
+## License
+
+[MIT](LICENSE)
