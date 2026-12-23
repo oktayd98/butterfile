@@ -178,6 +178,8 @@ class Store {
   dialog = $state.raw<{ server: Server | null } | null>(null);
   /** The open "new folder" (`old` is null) or "rename" dialog. */
   naming = $state.raw<{ tab: Tab; path: string; old: string | null; isDir: boolean } | null>(null);
+  /** A move that waits for an answer: `conflicts` are files that already exist in `to`. */
+  replacing = $state.raw<{ server: string; from: string; names: string[]; to: string; conflicts: string[] } | null>(null);
   /** The open "delete" dialog. The names are fixed when it opens. */
   removing = $state.raw<{ tab: Tab; path: string; names: string[]; folders: number; links: number } | null>(null);
   questions = $state.raw<HostKeyQuestion[]>([]);
@@ -393,20 +395,32 @@ class Store {
     for (const tab of this.tabs) if (tab.server === server && paths.includes(tab.path)) void this.load(tab, true);
   }
 
-  async move(server: string, from: string, names: string[], to: string, undo = true) {
+  /** `overwrite`: the files the user agreed to overwrite. */
+  async move(server: string, from: string, names: string[], to: string, { undo = true, overwrite = [] as string[] } = {}) {
     if (from === to || !names.length) return;
     try {
-      const { names: moved, failure: failed } = await api.move(server, from, names, to);
+      const { names: moved, failure: failed, conflicts, blocked } = await api.move(server, from, names, to, overwrite);
+      const [taken] = blocked.length || undo ? blocked : conflicts;
+      if (taken) {
+        const why = blocked.length ? "Klasörler birleştirilmez ve üzerlerine yazılmaz." : "Taşıma geri alınmadı.";
+        return this.say(`Taşınamadı: ${last(to)} klasöründe "${taken}" zaten var. ${why}`);
+      }
+      if (conflicts.length) {
+        this.replacing = { server, from, names, to, conflicts };
+        return;
+      }
       this.#reload(server, from, to);
       const what = moved.length === 1 ? `"${moved[0]}"` : `${count(moved.length)} öğe`;
-      const back = { label: "Geri al", run: () => void this.move(server, to, moved, from, false) };
+      const back = { label: "Geri al", run: () => void this.move(server, to, moved, from, { undo: false }) };
+      // Moving back would not bring back the overwritten files.
+      if (overwrite.length) undo = false;
       if (failed) {
         const stopped = names[moved.length];
         const why = failed.code === "exists" ? `"${stopped}" hedefte zaten var` : failed.message;
         const before = moved.length ? `${what} taşındı, sonra durdu: ` : "Taşınamadı: ";
         this.say(`${before}${why}.`, undo && moved.length ? [back] : []);
-      } else if (undo) {
-        this.say(`${what} ${last(to)} klasörüne taşındı.`, [back]);
+      } else if (undo || overwrite.length) {
+        this.say(`${what} ${last(to)} klasörüne taşındı.`, undo ? [back] : []);
       } else {
         this.say("Taşıma geri alındı.");
       }

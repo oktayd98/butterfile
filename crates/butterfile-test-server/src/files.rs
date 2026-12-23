@@ -207,6 +207,19 @@ impl Files {
         Ok(())
     }
 
+    /// The `posix-rename@openssh.com` extension: replaces a file at the target.
+    pub(crate) fn replace(&self, from: &str, to: &str) -> Result<(), StatusCode> {
+        if self.get(from).is_none() {
+            return Err(StatusCode::NoSuchFile);
+        }
+        match self.get(to) {
+            Some(Node::Dir) => return Err(StatusCode::Failure),
+            Some(_) => self.remove_file(to)?,
+            None => {}
+        }
+        self.rename(from, to)
+    }
+
     /// Like OpenSSH: returns a generic failure if the target exists.
     pub(crate) fn rename(&self, from: &str, to: &str) -> Result<(), StatusCode> {
         let node = self.get(from).ok_or(StatusCode::NoSuchFile)?;

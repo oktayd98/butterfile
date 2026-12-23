@@ -49,11 +49,11 @@ The prototype, the first measurements and the design sources are in a separate r
 - All decisions in `docs/product.md` are approved. Decision 12 (macOS window) is not built yet.
 - Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
 - Work started with Svelte; the user has not explicitly approved it.
-- Not there yet: overwriting when moving within the server.
+- Moving within the server never merges folders with the same name; it stops before moving anything.
 - The installer is not signed, so Windows is expected to warn about it when it is downloaded from the internet. Installing with it works on Windows 11.
 - Deleting on the server is final; there is no trash. The app always asks first.
 - Creating, renaming and deleting work on the server only, not in the panel with the computer's files.
 - A paused job keeps its place among the two jobs that run at the same time.
 - The panel with the computer's files does not follow changes made by other apps; F5 refreshes it.
-- A real SSH server, login with a key and a slow connection have not been tried. Dragging to and from Explorer has not been tried with a real mouse in the new UI.
+- A real SSH server, login with a key and a slow connection have not been tried.
 - The trademark and the domain name have not been registered.

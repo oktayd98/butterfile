@@ -66,8 +66,10 @@ export const api = {
   list: (server: string, path: string) => listing("list", { server, path }),
   listComputer: (path: string) => listing("list_computer", { path }),
   places: () => invoke<Places>("places"),
-  move: (server: string, from: string, names: string[], to: string) =>
-    invoke<{ names: string[]; failure: Failure | null }>("move_entries", { server, from, names, to }),
+  move: (server: string, from: string, names: string[], to: string, overwrite: string[]) =>
+    invoke<{ names: string[]; failure: Failure | null; conflicts: string[]; blocked: string[] }>(
+      "move_entries", { server, from, names, to, overwrite },
+    ),
   createFolder: (server: string, path: string, name: string) => invoke<void>("create_folder", { server, path, name }),
   rename: (server: string, path: string, from: string, to: string) =>
     invoke<void>("rename_entry", { server, path, from, to }),

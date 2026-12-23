@@ -72,6 +72,8 @@ pub fn child_path(dir: &str, name: &str) -> Result<String> {
 pub struct Sftp {
     browse: Arc<RawSftpSession>,
     transfer: Arc<SftpSession>,
+    /// The server can replace a file in one step.
+    posix_rename: bool,
 }
 
 impl Sftp {
@@ -85,13 +87,15 @@ impl Sftp {
             browse.set_limits(limits);
         }
 
+        let posix_rename = version.extensions.get("posix-rename@openssh.com").is_some_and(|v| v == "1");
+
         // The default of 16 requests clearly lowers speed on high-latency links: at a 50 ms round
         // trip, downloads measured 109 MB/s with 64 requests instead of 58.
         let config = Config { max_concurrent_reads: 64, max_concurrent_writes: 64, ..Config::default() };
         let transfer = SftpSession::new_with_config(connection.sftp_channel().await?, config)
             .await
             .map_err(sftp)?;
-        Ok(Self { browse: Arc::new(browse), transfer: Arc::new(transfer) })
+        Ok(Self { browse: Arc::new(browse), transfer: Arc::new(transfer), posix_rename })
     }
 
     pub async fn list(&self, path: &str) -> Result<Vec<Entry>> {
@@ -169,6 +173,35 @@ impl Sftp {
             return Err(Error::AlreadyExists(to.into()));
         }
         self.browse.rename(from, to).await.map(drop).map_err(|e| Error::sftp(from, e))
+    }
+
+    /// Does not follow links.
+    pub async fn kind(&self, path: &str) -> Result<EntryKind> {
+        let attrs = self.browse.lstat(path).await.map_err(|e| Error::sftp(path, e))?.attrs;
+        Ok(from_attrs(String::new(), &attrs, "".into(), "".into()).kind)
+    }
+
+    /// Moves a file within the server, replacing the file at `to`. Folders are never replaced, and
+    /// a folder never replaces a file. If it fails, the old file is still there.
+    pub async fn replace(&self, from: &str, to: &str) -> Result<()> {
+        match self.kind(to).await {
+            Err(Error::NotFound(_)) => return self.rename(from, to).await,
+            Err(error) => return Err(error),
+            Ok(EntryKind::Dir) => return Err(Error::AlreadyExists(to.into())),
+            Ok(_) if self.kind(from).await? == EntryKind::Dir => return Err(Error::AlreadyExists(to.into())),
+            Ok(_) => {}
+        }
+        if self.posix_rename {
+            return self.browse.posix_rename(from, to).await.map(drop).map_err(|e| Error::sftp(from, e));
+        }
+        // Without that extension the old file is set aside until the new one is in place.
+        let aside = format!("{to}.butterfile-old");
+        self.rename(to, &aside).await?;
+        if let Err(error) = self.rename(from, to).await {
+            let _ = self.rename(&aside, to).await;
+            return Err(error);
+        }
+        self.remove_file(&aside).await
     }
 
     pub async fn remove_file(&self, path: &str) -> Result<()> {

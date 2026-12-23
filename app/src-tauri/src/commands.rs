@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
@@ -353,14 +354,19 @@ fn pack(mut entries: Vec<Entry>, parent: Option<PathBuf>) -> Answer<Response> {
     serde_json::to_string(&listing).map(Response::new).map_err(|e| Failure::new("failed", e.to_string()))
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Moved {
     /// Undo moves back only what was actually moved.
     names: Vec<String>,
     failure: Option<Failure>,
+    /// Files that would be overwritten. If there are any, nothing was moved yet.
+    conflicts: Vec<String>,
+    /// Names that cannot be overwritten because a folder is involved; nothing was moved either.
+    blocked: Vec<String>,
 }
 
-/// Moves within the server. Stops if the target has an item with the same name; never overwrites.
+/// Moves within the server. Overwrites only the files listed in `overwrite`; if the target has
+/// others with the same name, it moves nothing and returns them.
 #[tauri::command]
 pub async fn move_entries(
     app: State<'_, App>,
@@ -368,11 +374,26 @@ pub async fn move_entries(
     from: String,
     names: Vec<String>,
     to: String,
+    overwrite: Vec<String>,
 ) -> Answer<Moved> {
-    let session = app.session(&server)?;
-    let mut moved = Moved { names: Vec::new(), failure: None };
+    let sftp = app.session(&server)?.sftp.clone();
+    let mut moved = Moved::default();
+    // If the target cannot be listed, `rename` still refuses to overwrite.
+    let there: HashMap<_, _> =
+        sftp.list(&to).await.unwrap_or_default().into_iter().map(|e| (e.name, e.kind)).collect();
+    for name in names.iter().filter(|name| !overwrite.contains(name)) {
+        let Some(kind) = there.get(name) else { continue };
+        let folder = *kind == EntryKind::Dir || sftp.kind(&child_path(&from, name)?).await? == EntryKind::Dir;
+        if folder { &mut moved.blocked } else { &mut moved.conflicts }.push(name.clone());
+    }
+    if !moved.conflicts.is_empty() || !moved.blocked.is_empty() {
+        return Ok(moved);
+    }
     for name in names {
-        match session.sftp.rename(&join_remote(&from, &name), &join_remote(&to, &name)).await {
+        let (old, new) = (child_path(&from, &name)?, child_path(&to, &name)?);
+        let result =
+            if overwrite.contains(&name) { sftp.replace(&old, &new).await } else { sftp.rename(&old, &new).await };
+        match result {
             Ok(()) => moved.names.push(name),
             Err(error) => {
                 moved.failure = Some(error.into());

@@ -294,3 +294,30 @@ async fn deletes_folders_but_never_what_links_point_to() {
     assert_eq!(names, ["assets", "backup-200mb.bin", "backup-5mb.bin", "çalışma günlüğü.txt"]);
     assert_eq!(sftp.walk("/site/assets").await.unwrap().len(), 3);
 }
+
+#[tokio::test]
+async fn replaces_files_but_never_folders() {
+    for no_posix_rename in [false, true] {
+        let files = Files::sample();
+        files.dir("/to").dir("/to/assets").bytes("/to/index.html", "old").bytes("/to/icons", "a file");
+        let server =
+            TestServer::start_with(files, Options { no_posix_rename, ..Default::default() }).await.unwrap();
+        let (_connection, sftp) = connect(&server).await;
+        let new = server.files.read_all("/site/index.html");
+
+        sftp.replace("/site/index.html", "/to/index.html").await.unwrap();
+        assert_eq!(server.files.read_all("/to/index.html"), new);
+        assert!(!sftp.exists("/site/index.html").await.unwrap());
+
+        // A folder is never replaced, and never replaces a file.
+        for (from, to) in [("/site/assets", "/to/assets"), ("/site/assets/icons", "/to/icons")] {
+            assert!(matches!(sftp.replace(from, to).await, Err(Error::AlreadyExists(_))));
+            assert!(sftp.exists(from).await.unwrap() && sftp.exists(to).await.unwrap());
+        }
+
+        // The old file stays if the new one cannot be moved.
+        assert!(matches!(sftp.replace("/site/missing", "/to/index.html").await, Err(Error::NotFound(_))));
+        assert_eq!(server.files.read_all("/to/index.html"), new);
+        assert_eq!(sftp.list("/to").await.unwrap().len(), 3, "nothing is left aside");
+    }
+}

@@ -12,6 +12,7 @@
   import NameDialog from "./ui/NameDialog.svelte";
   import NavBar from "./ui/NavBar.svelte";
   import RemoveDialog from "./ui/RemoveDialog.svelte";
+  import ReplaceDialog from "./ui/ReplaceDialog.svelte";
   import ServerDialog from "./ui/ServerDialog.svelte";
   import Sidebar from "./ui/Sidebar.svelte";
   import TitleBar from "./ui/TitleBar.svelte";
@@ -125,6 +126,7 @@
 {#if drag.ghost}<div class="ghost" style:transform="translate({drag.ghost.x}px, {drag.ghost.y}px)">{drag.ghost.text}</div>{/if}
 {#if store.dialog}<ServerDialog server={store.dialog.server} />{/if}
 {#if store.naming}<NameDialog {...store.naming} />{/if}
+{#if store.replacing}<ReplaceDialog {...store.replacing} />{/if}
 {#if store.removing}<RemoveDialog {...store.removing} />{/if}
 {#if store.questions[0]}{#key store.questions[0].question}<HostKeyDialog question={store.questions[0]} />{/key}
 {:else if store.changedKey}<HostKeyDialog />{/if}

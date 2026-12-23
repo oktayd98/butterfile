@@ -5,7 +5,7 @@ use russh::{
     server::{self, Auth, Msg, Session},
 };
 use russh_sftp::protocol::{
-    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, SftpHandle, SftpString, Status,
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Packet, SftpHandle, SftpString, Status,
     StatusCode, Version,
 };
 
@@ -22,6 +22,7 @@ const MAX_READ: u32 = 255 * 1024;
 pub struct Server {
     pub files: Files,
     pub password: Arc<str>,
+    pub posix_rename: bool,
 }
 
 impl server::Server for Server {
@@ -31,6 +32,7 @@ impl server::Server for Server {
         SshSession {
             files: self.files.clone(),
             password: self.password.clone(),
+            posix_rename: self.posix_rename,
             channels: HashMap::new(),
             shells: HashMap::new(),
         }
@@ -40,6 +42,7 @@ impl server::Server for Server {
 pub struct SshSession {
     files: Files,
     password: Arc<str>,
+    posix_rename: bool,
     channels: HashMap<ChannelId, Channel<Msg>>,
     /// Open shells and their lines that have not been submitted with Enter yet.
     shells: HashMap<ChannelId, Vec<u8>>,
@@ -143,8 +146,12 @@ impl server::Handler for SshSession {
         match self.channels.remove(&id) {
             Some(channel) if name == "sftp" => {
                 session.channel_success(id)?;
-                let sftp =
-                    SftpSession { files: self.files.clone(), handles: HashMap::new(), next: 0 };
+                let sftp = SftpSession {
+                    files: self.files.clone(),
+                    posix_rename: self.posix_rename,
+                    handles: HashMap::new(),
+                    next: 0,
+                };
                 russh_sftp::server::run(channel.into_stream(), sftp).await;
             }
             _ => session.channel_failure(id)?,
@@ -160,6 +167,7 @@ enum Open {
 
 struct SftpSession {
     files: Files,
+    posix_rename: bool,
     handles: HashMap<Vec<u8>, Open>,
     next: u32,
 }
@@ -185,6 +193,13 @@ impl SftpSession {
     }
 }
 
+/// An SSH string (length, then bytes) and what follows it.
+fn text(data: &[u8]) -> Option<(String, &[u8])> {
+    let (length, rest) = data.split_first_chunk::<4>()?;
+    let (text, rest) = rest.split_at_checked(u32::from_be_bytes(*length) as usize)?;
+    Some((String::from_utf8_lossy(text).into_owned(), rest))
+}
+
 fn ok(id: u32) -> Status {
     Status {
         id,
@@ -202,7 +217,20 @@ impl russh_sftp::server::Handler for SftpSession {
     }
 
     async fn init(&mut self, _: u32, _: HashMap<String, String>) -> Result<Version, StatusCode> {
-        Ok(Version::new())
+        let mut version = Version::new();
+        if self.posix_rename {
+            version.extensions.insert("posix-rename@openssh.com".into(), "1".into());
+        }
+        Ok(version)
+    }
+
+    async fn extended(&mut self, id: u32, request: String, data: Vec<u8>) -> Result<Packet, StatusCode> {
+        if !self.posix_rename || request != "posix-rename@openssh.com" {
+            return Err(StatusCode::OpUnsupported);
+        }
+        let (from, rest) = text(&data).ok_or(StatusCode::BadMessage)?;
+        let (to, _) = text(rest).ok_or(StatusCode::BadMessage)?;
+        self.files.replace(&normalize(&from), &normalize(&to)).map(|_| Packet::Status(ok(id)))
     }
 
     async fn open(

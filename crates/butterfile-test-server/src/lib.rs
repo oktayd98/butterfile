@@ -33,6 +33,8 @@ pub struct Options {
     /// Delay added in each direction; the round trip takes twice as long.
     pub one_way_latency: Duration,
     pub host_key: Option<PrivateKey>,
+    /// Acts like a server without OpenSSH's `posix-rename` extension.
+    pub no_posix_rename: bool,
 }
 
 pub fn random_host_key() -> PrivateKey {
@@ -63,7 +65,7 @@ impl TestServer {
         let port = if delayed { 0 } else { options.port };
         let listener = TcpListener::bind(("127.0.0.1", port)).await?;
         let mut address = listener.local_addr()?;
-        let mut server = session::Server { files: files.clone(), password: password.clone().into() };
+        let mut server = session::Server { files: files.clone(), password: password.clone().into(), posix_rename: !options.no_posix_rename };
         tasks.push(tokio::spawn(async move {
             let _ = server.run_on_socket(config, &listener).await;
         }));
