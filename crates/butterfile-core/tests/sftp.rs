@@ -8,7 +8,7 @@ use std::{
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp,
+    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp, child_path,
 };
 use butterfile_test_server::{Files, Options, TestServer, USER, generated, random_host_key};
 
@@ -252,4 +252,45 @@ async fn browsing_works_while_transfer_runs() {
 fn secrets_are_not_printed() {
     let auth = Auth::Password(Secret::new("top-secret"));
     assert!(!format!("{auth:?}").contains("top-secret"));
+}
+
+#[tokio::test]
+async fn creates_and_renames_without_overwriting() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    sftp.create_dir("/site/yeni klasör").await.unwrap();
+    assert!(sftp.list("/site/yeni klasör").await.unwrap().is_empty());
+    assert!(matches!(sftp.create_dir("/site/assets").await, Err(Error::AlreadyExists(_))));
+    assert!(matches!(sftp.create_dir("/missing/new").await, Err(Error::NotFound(_))));
+
+    for bad in ["", "  ", ".", "..", "a/b", "../site"] {
+        assert!(matches!(child_path("/site", bad), Err(Error::InvalidName(_))), "{bad:?}");
+    }
+    assert_eq!(child_path("/", "..a").unwrap(), "/..a");
+}
+
+#[tokio::test]
+async fn deletes_folders_but_never_what_links_point_to() {
+    let files = Files::sample();
+    files.dir("/site/old").dir("/site/old/a").dir("/site/old/a/b").dir("/site/old/empty");
+    for i in 0..300 {
+        files.bytes(&format!("/site/old/a/b/{i}"), "x");
+    }
+    files.link("/site/old/a/to-assets", "/site/assets").link("/site/link", "/site/assets");
+    let server = TestServer::start(files).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+
+    // One item is missing: nothing is deleted.
+    let paths = ["/site/old", "/site/missing"].map(String::from);
+    assert!(matches!(sftp.remove(&paths, |_, _| {}).await, Err(Error::NotFound(_))));
+    assert_eq!(sftp.list("/site/old/a/b").await.unwrap().len(), 300);
+
+    let mut seen = Vec::new();
+    let paths = ["/site/old", "/site/link", "/site/index.html"].map(String::from);
+    sftp.remove(&paths, |done, total| seen.push((done, total))).await.unwrap();
+    assert_eq!((seen[0], *seen.last().unwrap()), ((0, 307), (307, 307)));
+    let mut names: Vec<_> = sftp.list("/site").await.unwrap().into_iter().map(|e| e.name).collect();
+    names.sort();
+    assert_eq!(names, ["assets", "backup-200mb.bin", "backup-5mb.bin", "çalışma günlüğü.txt"]);
+    assert_eq!(sftp.walk("/site/assets").await.unwrap().len(), 3);
 }

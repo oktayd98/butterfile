@@ -1,11 +1,18 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use butterfile_core::{
     Auth, ConnectOptions, Connection, Entry, EntryKind, Error, Group, HostKey, Login, Secret, Server, Settings,
-    StoredHostKeys, join_remote, list_local, local_roots, new_id, sort_key,
+    StoredHostKeys, child_path, join_remote, list_local, local_roots, new_id, sort_key,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State, ipc::Response};
+use tauri::{
+    AppHandle, Emitter, Manager, State,
+    ipc::{Channel, Response},
+};
 use tokio::sync::oneshot;
 
 use crate::session::{Answer, App, Failure, Session};
@@ -374,6 +381,61 @@ pub async fn move_entries(
         }
     }
     Ok(moved)
+}
+
+#[tauri::command]
+pub async fn create_folder(app: State<'_, App>, server: String, path: String, name: String) -> Answer<()> {
+    Ok(app.session(&server)?.sftp.create_dir(&child_path(&path, &name)?).await?)
+}
+
+#[tauri::command]
+pub async fn rename_entry(
+    app: State<'_, App>,
+    server: String,
+    path: String,
+    from: String,
+    to: String,
+) -> Answer<()> {
+    Ok(app.session(&server)?.sftp.rename(&child_path(&path, &from)?, &child_path(&path, &to)?).await?)
+}
+
+/// Deletes for good; the UI has already asked. Returns `false` if the user stopped it. `progress`
+/// gets the number of deleted items and the total.
+#[tauri::command]
+pub async fn remove_entries(
+    app: State<'_, App>,
+    server: String,
+    path: String,
+    names: Vec<String>,
+    progress: Channel<(u64, u64)>,
+) -> Answer<bool> {
+    let session = app.session(&server)?;
+    let paths = names.iter().map(|name| child_path(&path, name)).collect::<Result<Vec<_>, _>>()?;
+    let (stop, stopped) = oneshot::channel();
+    *app.removal.lock().unwrap() = Some(stop);
+
+    let mut latest = (0, 0);
+    let mut sent: Option<Instant> = None;
+    let work = session.sftp.remove(&paths, |done, total| {
+        latest = (done, total);
+        if sent.is_none_or(|at| at.elapsed() >= Duration::from_millis(50)) {
+            sent = Some(Instant::now());
+            let _ = progress.send(latest);
+        }
+    });
+    let result = tokio::select! {
+        result = work => result.map(|_| true),
+        _ = stopped => Ok(false),
+    };
+    let _ = progress.send(latest);
+    Ok(result?)
+}
+
+#[tauri::command]
+pub fn stop_removal(app: State<'_, App>) {
+    if let Some(stop) = app.removal.lock().unwrap().take() {
+        let _ = stop.send(());
+    }
 }
 
 #[tauri::command]

@@ -27,7 +27,7 @@
   let cursor = $state(0);
   let anchor = 0;
   let press: { x: number; y: number } | null = null;
-  let menu = $state<{ x: number; y: number; to: string } | null>(null);
+  let menu = $state<{ x: number; y: number; to: string; onRow: boolean } | null>(null);
 
   // Rows are drawn by hand, not by Svelte: the number of elements is fixed, and scrolling changes
   // only the text of rows that come into view.
@@ -127,6 +127,7 @@
       // Svelte has already updated the height before this effect runs.
       list.scrollTop = pane.scrollTop;
       repaint();
+      untrack(reveal);
     }
   });
   $effect(() => {
@@ -171,6 +172,21 @@
     } else pane.selected = new Set([pane.rows[row]]);
   }
 
+  function scrollTo(row: number) {
+    const top = row * ROW;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW - list.clientHeight;
+  }
+
+  function reveal() {
+    if (pane.reveal === null) return;
+    const row = pane.rows.findIndex((i) => pane.data.names[i] === pane.reveal);
+    if (row < 0) return;
+    pane.reveal = null;
+    select(row, { shiftKey: false, ctrlKey: false });
+    scrollTo(row);
+  }
+
   function enter(row: number) {
     const i = pane.rows[row];
     // The list does not say whether a link leads to a folder or a file, so try to open it.
@@ -187,11 +203,11 @@
     if (event.key in moves && end >= 0) {
       const row = Math.max(0, Math.min(end, pane.selected.size ? moves[event.key] : cursor));
       select(row, { shiftKey: event.shiftKey, ctrlKey: false });
-      const top = row * ROW;
-      if (top < list.scrollTop) list.scrollTop = top;
-      else if (top + ROW > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW - list.clientHeight;
+      scrollTo(row);
     } else if (event.key === "Enter") enter(cursor);
     else if (event.key === "Backspace") pane.up();
+    else if (event.key === "F2" && !local) store.askRename(pane as Tab);
+    else if (event.key === "Delete" && !local) store.askRemove(pane as Tab);
     else if (event.key === "Escape") pane.selected = new Set();
     else if (event.key.toLowerCase() === "a" && event.ctrlKey) pane.selected = new Set(pane.rows);
     else return;
@@ -246,11 +262,16 @@
   // --- Menu ---
   async function openMenu(event: MouseEvent) {
     const row = rowAt(event.clientX, event.clientY);
-    if (row < 0 || !pane.path) return;
-    if (!pane.selected.has(pane.rows[row])) select(row, { shiftKey: false, ctrlKey: false });
+    if (!pane.path || (row < 0 && local)) return;
+    if (row < 0) pane.selected = new Set();
+    else if (!pane.selected.has(pane.rows[row])) select(row, { shiftKey: false, ctrlKey: false });
     const { clientX: x, clientY: y } = event;
     const folder = local ? store.tab?.path : await store.downloadFolder().catch(() => null);
-    menu = { x, y, to: folder ? (local ? last(folder) : store.computer.title(folder)) : "" };
+    menu = { x, y, to: folder ? (local ? last(folder) : store.computer.title(folder)) : "", onRow: row >= 0 };
+  }
+  function run(ask: (tab: Tab) => void) {
+    menu = null;
+    ask(pane as Tab);
   }
   function transfer() {
     menu = null;
@@ -295,9 +316,18 @@
 </section>
 {#if menu}
   <Menu x={menu.x} y={menu.y} onclose={() => (menu = null)}>
-    <button role="menuitem" class="h" disabled={!store.online || !menu.to} onclick={transfer}>
-      {local ? "Yükle" : "İndir"}<span>{menu.to}</span>
-    </button>
+    {#if menu.onRow}
+      <button role="menuitem" class="h" disabled={!store.online || !menu.to} onclick={transfer}>
+        {local ? "Yükle" : "İndir"}<span>{menu.to}</span>
+      </button>
+    {/if}
+    {#if !local}
+      {#if menu.onRow}
+        <button role="menuitem" class="h" disabled={!store.online || pane.selected.size !== 1} onclick={() => run((t) => store.askRename(t))}>Yeniden adlandır<span>F2</span></button>
+        <button role="menuitem" class="h danger" disabled={!store.online} onclick={() => run((t) => store.askRemove(t))}>Sil…<span>Delete</span></button>
+      {/if}
+      <button role="menuitem" class="h" disabled={!store.online || !!pane.error} onclick={() => run((t) => store.askFolder(t))}>Yeni klasör<span>Ctrl+Shift+N</span></button>
+    {/if}
   </Menu>
 {/if}
 

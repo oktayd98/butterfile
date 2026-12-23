@@ -52,7 +52,7 @@
 {#if menu}
   <Menu x={menu.x} y={menu.y} onclose={() => (menu = null)}>
     {#if deleting}
-      <button role="menuitem" class="h danger" onclick={() => run((s) => store.remove(s))}>"{menu.server.name}" silinsin</button>
+      <button role="menuitem" class="h danger" onclick={() => run((s) => store.removeServer(s))}>"{menu.server.name}" silinsin</button>
       <button role="menuitem" class="h" onclick={() => (menu = null)}>Vazgeç</button>
     {:else}
       <button role="menuitem" class="h" onclick={() => run((s) => store.newTab(s.id))}>Yeni sekmede aç</button>
@@ -82,5 +82,4 @@
   .dot.on { background: #5fcf8b; border-color: #5fcf8b; }
   .dot.connecting { border-color: #5fcf8b; }
   .dot.off, .dot.retrying { border-color: #e8c46a; }
-  .danger { color: #ffb3a6; }
 </style>

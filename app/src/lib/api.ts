@@ -68,6 +68,16 @@ export const api = {
   places: () => invoke<Places>("places"),
   move: (server: string, from: string, names: string[], to: string) =>
     invoke<{ names: string[]; failure: Failure | null }>("move_entries", { server, from, names, to }),
+  createFolder: (server: string, path: string, name: string) => invoke<void>("create_folder", { server, path, name }),
+  rename: (server: string, path: string, from: string, to: string) =>
+    invoke<void>("rename_entry", { server, path, from, to }),
+  /** Resolves to `false` if it was stopped with `stopRemoval`. */
+  remove: (server: string, path: string, names: string[], onProgress: (done: number, total: number) => void) => {
+    const progress = new Channel<[number, number]>();
+    progress.onmessage = ([done, total]) => onProgress(done, total);
+    return invoke<boolean>("remove_entries", { server, path, names, progress });
+  },
+  stopRemoval: () => invoke<void>("stop_removal"),
   upload: (server: string, paths: string[], to: string) => invoke<number>("upload", { server, paths, to }),
   download: (server: string, from: string, names: string[], to: string) =>
     invoke<number>("download", { server, from, names, to }),

@@ -3,7 +3,12 @@
 
   let { width, label, onclose, children }: { width: number; label: string; onclose: () => void; children: Snippet } = $props();
   let dialog: HTMLDialogElement;
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    const before = document.activeElement;
+    dialog.showModal();
+    // The browser gives the focus back only when a dialog is closed, not when it is removed.
+    return () => before instanceof HTMLElement && before.focus({ preventScroll: true });
+  });
 </script>
 
 <!-- Escape fires `cancel`; the state closes the dialog. -->

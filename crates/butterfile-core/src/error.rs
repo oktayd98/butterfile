@@ -16,6 +16,8 @@ pub enum Error {
     NotFound(String),
     #[error("normal bir dosya değil: {0}")]
     NotAFile(String),
+    #[error("geçersiz ad: {0}")]
+    InvalidName(String),
     #[error("izin yok: {0}")]
     PermissionDenied(String),
     #[error("özel anahtar okunamadı: {0}")]

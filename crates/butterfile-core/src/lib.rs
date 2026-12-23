@@ -17,7 +17,7 @@ pub use error::{Error, Result};
 pub use host_key::{HostKey, HostKeyPolicy, MemoryHostKeys};
 pub use local::{list_local, local_roots};
 pub use names::{sort_key, windows_safe_name};
-pub use sftp::{Entry, EntryKind, RemoteFile, Sftp, WalkItem, join_remote};
+pub use sftp::{Entry, EntryKind, RemoteFile, Sftp, WalkItem, child_path, join_remote};
 pub use store::{Group, KnownHost, Login, Server, Settings, Store, StoredHostKeys, new_id};
 pub use terminal::{Terminal, TerminalOutput};
 pub use transfer::{Direction, Transfer, TransferState, Transfers};

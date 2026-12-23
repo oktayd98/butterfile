@@ -36,6 +36,9 @@ export abstract class Pane {
   /** The latest requested read, so that a late old reply cannot replace a newer one. */
   request = 0;
 
+  /** Item to select and scroll to once it is in the list. */
+  reveal: string | null = null;
+
   /** Full path of item `i`. */
   abstract child(i: number): string;
   abstract go(path: string): void;
@@ -48,6 +51,7 @@ export abstract class Pane {
   show(data: Listing, keep: boolean) {
     const names = keep ? new Set(this.selectedNames()) : null;
     if (!keep) {
+      this.reveal = null;
       this.scrollTop = 0;
       this.query = "";
     }
@@ -172,6 +176,10 @@ class Store {
   toast = $state.raw<Toast | null>(null);
   /** The open server dialog: the server being edited, or `null` for a new one. */
   dialog = $state.raw<{ server: Server | null } | null>(null);
+  /** The open "new folder" (`old` is null) or "rename" dialog. */
+  naming = $state.raw<{ tab: Tab; path: string; old: string | null; isDir: boolean } | null>(null);
+  /** The open "delete" dialog. The names are fixed when it opens. */
+  removing = $state.raw<{ tab: Tab; path: string; names: string[]; folders: number; links: number } | null>(null);
   questions = $state.raw<HostKeyQuestion[]>([]);
   changedKey = $state.raw<{ server: Server; expected: string; presented: string } | null>(null);
 
@@ -407,6 +415,57 @@ class Store {
     }
   }
 
+  // --- Changing files on the server ---
+
+  askFolder(tab: Tab) {
+    if (this.online && !tab.error) this.naming = { tab, path: tab.path, old: null, isDir: true };
+  }
+
+  askRename(tab: Tab) {
+    const [i, ...more] = tab.selectedItems();
+    if (!this.online || i === undefined || more.length) return;
+    this.naming = { tab, path: tab.path, old: tab.data.names[i], isDir: tab.data.kinds[i] === DIR };
+  }
+
+  askRemove(tab: Tab) {
+    const items = tab.selectedItems();
+    if (!this.online || !items.length) return;
+    const of = (kind: number) => items.filter((i) => tab.data.kinds[i] === kind).length;
+    this.removing = { tab, path: tab.path, names: tab.selectedNames(), folders: of(DIR), links: of(2) };
+  }
+
+  /** Throws if it fails, so that the dialog can stay open and show the reason. */
+  async applyName(name: string) {
+    const { tab, path, old } = this.naming!;
+    if (name !== old) {
+      if (old === null) {
+        await api.createFolder(tab.server, path, name);
+        tab.query = "";
+      } else await api.rename(tab.server, path, old, name);
+      tab.reveal = name;
+      this.#reload(tab.server, path);
+    }
+    this.naming = null;
+  }
+
+  async remove(onProgress: (done: number, total: number) => void) {
+    const { tab, path, names } = this.removing!;
+    let gone = 0;
+    try {
+      const finished = await api.remove(tab.server, path, names, (done, total) => {
+        gone = done;
+        onProgress(done, total);
+      });
+      if (!finished) this.say(`Silme durduruldu. O ana kadar ${count(gone)} öğe silindi.`);
+      else this.say(names.length === 1 ? `"${names[0]}" silindi.` : `${count(names.length)} öğe silindi.`);
+    } catch (error) {
+      const before = gone ? ` O ana kadar ${count(gone)} öğe silindi.` : "";
+      this.say(`Silinemedi: ${failure(error).message}.${before}`, [], 15000);
+    }
+    this.removing = null;
+    this.#reload(tab.server, path);
+  }
+
   // --- This computer ---
 
   toggleComputer() {
@@ -516,7 +575,7 @@ class Store {
     } else await this.openServer(saved.id);
   }
 
-  async remove(server: Server) {
+  async removeServer(server: Server) {
     for (const tab of this.tabs.filter((t) => t.server === server.id)) this.closeTab(tab);
     try {
       this.groups = await api.deleteServer(server.id);

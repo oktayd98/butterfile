@@ -1,0 +1,59 @@
+<script lang="ts">
+  import { onMount, untrack } from "svelte";
+  import { failure } from "../lib/api";
+  import { store } from "../lib/state.svelte";
+  import Modal from "./Modal.svelte";
+
+  let { old, isDir }: { old: string | null; isDir: boolean } = $props();
+  const title = $derived(old === null ? "Yeni klasör" : "Yeniden adlandır");
+  let name = $state(untrack(() => old ?? ""));
+  let error = $state("");
+  let saving = $state(false);
+  let input: HTMLInputElement;
+
+  onMount(() => {
+    input.focus();
+    // The extension usually stays the same, so only the part before it is selected.
+    const dot = isDir ? -1 : name.lastIndexOf(".");
+    input.setSelectionRange(0, dot > 0 ? dot : name.length);
+  });
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    const wanted = old === null ? name.trim() : name;
+    if (saving || !wanted.trim()) return;
+    if (wanted.includes("/") || wanted === "." || wanted === "..") {
+      error = 'Ad "/" içeremez, "." veya ".." olamaz.';
+      return;
+    }
+    saving = true;
+    error = "";
+    try {
+      await store.applyName(wanted);
+    } catch (e) {
+      const failed = failure(e);
+      error = failed.code === "exists" ? `Bu klasörde "${wanted}" zaten var.` : `Olmadı: ${failed.message}.`;
+      saving = false;
+      input.focus();
+    }
+  }
+</script>
+
+<Modal width={420} label={title} onclose={() => !saving && (store.naming = null)}>
+  <form onsubmit={save}>
+    <h2>{title}</h2>
+    <input bind:this={input} bind:value={name} aria-label={isDir ? "Klasör adı" : "Dosya adı"} spellcheck="false" autocomplete="off" />
+    {#if error}<output>{error}</output>{/if}
+    <div class="acts">
+      <button type="button" class="secondary" disabled={saving} onclick={() => (store.naming = null)}>Vazgeç</button>
+      <button type="submit" class="primary" disabled={saving || !name.trim()}>{old === null ? "Oluştur" : "Yeniden adlandır"}</button>
+    </div>
+  </form>
+</Modal>
+
+<style>
+  h2 { margin: 0 0 14px; font-size: 20px; line-height: 1.25; font-weight: 600; }
+  input { width: 100%; height: 36px; padding: 0 11px; border: 1px solid #565963; border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  output { display: block; margin-top: 10px; color: #ffb3a6; overflow-wrap: anywhere; }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+</style>

@@ -174,7 +174,7 @@ impl SftpSession {
 
     fn attributes(&self, path: &SftpString) -> Result<FileAttributes, StatusCode> {
         let path = normalize(&path.to_string_lossy());
-        self.files.get(&path).map(|node| node.attributes(&path)).ok_or(StatusCode::NoSuchFile)
+        self.files.target(&path).map(|node| node.attributes(&path)).ok_or(StatusCode::NoSuchFile)
     }
 
     fn file(&self, handle: &SftpHandle) -> Result<&Node, StatusCode> {
@@ -263,7 +263,9 @@ impl russh_sftp::server::Handler for SftpSession {
     }
 
     async fn lstat(&mut self, id: u32, path: SftpString) -> Result<Attrs, StatusCode> {
-        self.stat(id, path).await
+        let path = normalize(&path.to_string_lossy());
+        let node = self.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
+        Ok(Attrs { id, attrs: node.attributes(&path) })
     }
 
     async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, StatusCode> {
@@ -292,6 +294,10 @@ impl russh_sftp::server::Handler for SftpSession {
 
     async fn remove(&mut self, id: u32, path: SftpString) -> Result<Status, StatusCode> {
         self.files.remove_file(&normalize(&path.to_string_lossy())).map(|_| ok(id))
+    }
+
+    async fn rmdir(&mut self, id: u32, path: SftpString) -> Result<Status, StatusCode> {
+        self.files.remove_dir(&normalize(&path.to_string_lossy())).map(|_| ok(id))
     }
 
     async fn mkdir(

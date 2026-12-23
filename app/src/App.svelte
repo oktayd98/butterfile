@@ -9,7 +9,9 @@
   import FileList from "./ui/FileList.svelte";
   import HostKeyDialog from "./ui/HostKeyDialog.svelte";
   import Logo from "./ui/Logo.svelte";
+  import NameDialog from "./ui/NameDialog.svelte";
   import NavBar from "./ui/NavBar.svelte";
+  import RemoveDialog from "./ui/RemoveDialog.svelte";
   import ServerDialog from "./ui/ServerDialog.svelte";
   import Sidebar from "./ui/Sidebar.svelte";
   import TitleBar from "./ui/TitleBar.svelte";
@@ -45,6 +47,7 @@
     } else if (event.ctrlKey && key === "j" && tab) store.panel = !store.panel;
     else if (event.ctrlKey && key === "b" && tab && !inTerminal) store.toggleComputer();
     else if (inTerminal) return;
+    else if (event.ctrlKey && event.shiftKey && key === "n" && tab) store.askFolder(tab);
     else if (event.ctrlKey && key === "t" && tab) void store.newTab(tab.server);
     else if (event.ctrlKey && key === "w" && tab) store.closeTab(tab);
     else if (event.ctrlKey && key === "f") document.getElementById("search")?.focus();
@@ -121,6 +124,8 @@
 
 {#if drag.ghost}<div class="ghost" style:transform="translate({drag.ghost.x}px, {drag.ghost.y}px)">{drag.ghost.text}</div>{/if}
 {#if store.dialog}<ServerDialog server={store.dialog.server} />{/if}
+{#if store.naming}<NameDialog {...store.naming} />{/if}
+{#if store.removing}<RemoveDialog {...store.removing} />{/if}
 {#if store.questions[0]}{#key store.questions[0].question}<HostKeyDialog question={store.questions[0]} />{/key}
 {:else if store.changedKey}<HostKeyDialog />{/if}
 

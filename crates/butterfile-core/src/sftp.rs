@@ -1,11 +1,15 @@
 use std::{
+    cmp::Reverse,
     collections::{HashSet, VecDeque},
     io::SeekFrom,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use futures_util::{StreamExt, stream::FuturesOrdered};
+use futures_util::{
+    StreamExt,
+    stream::{self, FuturesOrdered},
+};
 use russh_sftp::{
     client::{Config, RawSftpSession, SftpSession, error::Error as SftpError, fs::File, rawsession::Limits},
     protocol::{File as RawEntry, FileAttributes, OpenFlags, StatusCode},
@@ -17,6 +21,8 @@ use crate::{Connection, Error, Result};
 /// Number of READDIR requests sent back to back without waiting for replies. OpenSSH returns at
 /// most 100 items per reply, so waiting for each one would cost 500 round trips for 50,000 files.
 const READDIR_PIPELINE: usize = 32;
+/// Number of delete requests sent without waiting for replies.
+const REMOVE_PIPELINE: usize = 32;
 const COPY_BUFFER: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +56,14 @@ pub struct WalkItem {
 
 pub fn join_remote(dir: &str, name: &str) -> String {
     if dir.is_empty() || dir.ends_with('/') { format!("{dir}{name}") } else { format!("{dir}/{name}") }
+}
+
+/// Path of `name` inside `dir`. Refuses names that would point anywhere else, such as `..`.
+pub fn child_path(dir: &str, name: &str) -> Result<String> {
+    if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
+        return Err(Error::InvalidName(name.into()));
+    }
+    Ok(join_remote(dir, name))
 }
 
 /// Uses two separate SFTP channels: the server handles the requests of one channel in order, so
@@ -139,11 +153,14 @@ impl Sftp {
     }
 
     pub async fn create_dir(&self, path: &str) -> Result<()> {
-        self.browse
-            .mkdir(path, FileAttributes::empty())
-            .await
-            .map(drop)
-            .map_err(|e| Error::sftp(path, e))
+        match self.browse.mkdir(path, FileAttributes::empty()).await {
+            Ok(_) => Ok(()),
+            // SFTP v3 has no "already exists" code; the server returns a generic failure.
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::Failure && self.exists(path).await? => {
+                Err(Error::AlreadyExists(path.into()))
+            }
+            Err(error) => Err(Error::sftp(path, error)),
+        }
     }
 
     /// Moves within the server. Does not overwrite an existing target.
@@ -156,6 +173,54 @@ impl Sftp {
 
     pub async fn remove_file(&self, path: &str) -> Result<()> {
         self.browse.remove(path).await.map(drop).map_err(|e| Error::sftp(path, e))
+    }
+
+    /// Deletes files, and folders with everything in them. Links are deleted, never followed. All
+    /// folders are read first, so nothing is deleted if one of them cannot be read. `progress` gets
+    /// the number of deleted items and the total. Dropping the future stops the work.
+    pub async fn remove(&self, paths: &[String], mut progress: impl FnMut(u64, u64)) -> Result<()> {
+        let mut files = Vec::new();
+        let mut dirs = Vec::new();
+        for path in paths {
+            let attrs = self.browse.lstat(path.as_str()).await.map_err(|e| Error::sftp(path, e))?.attrs;
+            if !attrs.file_type().is_dir() {
+                files.push(path.clone());
+                continue;
+            }
+            dirs.push((0, path.clone()));
+            for item in self.walk(path).await? {
+                match item.entry.kind {
+                    EntryKind::Dir => dirs.push((item.relative.len(), item.remote)),
+                    _ => files.push(item.remote),
+                }
+            }
+        }
+
+        let (mut done, total) = (0, (files.len() + dirs.len()) as u64);
+        progress(done, total);
+        // A folder must be empty before it can be deleted: files first, then the deepest folders.
+        dirs.sort_by_key(|(depth, _)| Reverse(*depth));
+        let levels = dirs.chunk_by(|a, b| a.0 == b.0).map(|level| level.iter().map(|d| d.1.clone()).collect());
+        let steps: Vec<(bool, Vec<String>)> =
+            std::iter::once((false, files)).chain(levels.map(|level| (true, level))).collect();
+        for (is_dir, paths) in steps {
+            let mut replies = stream::iter(paths)
+                .map(|path| {
+                    let browse = self.browse.clone();
+                    async move {
+                        let reply =
+                            if is_dir { browse.rmdir(path.as_str()).await } else { browse.remove(path.as_str()).await };
+                        reply.map_err(|e| Error::sftp(&path, e))
+                    }
+                })
+                .buffer_unordered(REMOVE_PIPELINE);
+            while let Some(reply) = replies.next().await {
+                reply?;
+                done += 1;
+                progress(done, total);
+            }
+        }
+        Ok(())
     }
 
     /// Opens a file for reading in pieces. Read-ahead happens inside `russh-sftp`.

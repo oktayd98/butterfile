@@ -27,6 +27,8 @@ pub struct App {
     pub sessions: Mutex<HashMap<String, Arc<Session>>>,
     pub terminals: Mutex<HashMap<u64, Arc<OpenTerminal>>>,
     pub questions: Mutex<HashMap<u64, oneshot::Sender<bool>>>,
+    /// Stops the running delete. The UI runs one at a time.
+    pub removal: Mutex<Option<oneshot::Sender<()>>>,
     next: AtomicU64,
 }
 
@@ -39,6 +41,7 @@ impl App {
             sessions: Mutex::default(),
             terminals: Mutex::default(),
             questions: Mutex::default(),
+            removal: Mutex::default(),
             next: AtomicU64::new(1),
         }
     }
@@ -88,6 +91,7 @@ impl From<Error> for Failure {
             Error::HostKeyRejected => "rejected",
             Error::HostKeyChanged { .. } => "hostKeyChanged",
             Error::AlreadyExists(_) => "exists",
+            Error::InvalidName(_) => "name",
             Error::NotFound(_) => "notFound",
             Error::PermissionDenied(_) => "denied",
             Error::TerminalDenied => "noTerminal",

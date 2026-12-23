@@ -9,6 +9,8 @@ use russh_sftp::protocol::{FileAttributes, FileMode, StatusCode};
 pub enum Node {
     Dir,
     Bytes(Arc<Mutex<Vec<u8>>>),
+    /// A symbolic link to a full path.
+    Link(String),
     /// Content is computed while reading; gigabytes of files use no memory.
     Generated { size: u64, seed: u64 },
 }
@@ -89,6 +91,10 @@ impl Files {
         self.put(path, Node::Bytes(Arc::new(Mutex::new(content.into()))))
     }
 
+    pub fn link(&self, path: &str, target: &str) -> &Self {
+        self.put(path, Node::Link(target.into()))
+    }
+
     pub fn generated(&self, path: &str, size: u64, seed: u64) -> &Self {
         self.put(path, Node::Generated { size, seed })
     }
@@ -112,7 +118,7 @@ impl Files {
     /// Lets tests check the result on the server directly.
     pub fn read_all(&self, path: &str) -> Option<Vec<u8>> {
         match self.get(path)? {
-            Node::Dir => None,
+            Node::Dir | Node::Link(_) => None,
             Node::Bytes(bytes) => Some(bytes.lock().unwrap().clone()),
             Node::Generated { size, seed } => Some(generated(seed, 0, size as usize)),
         }
@@ -137,9 +143,21 @@ impl Files {
         self.0.lock().unwrap().get(parent)?.get(name).cloned()
     }
 
+    /// Like [`Files::get`], but follows a link.
+    pub(crate) fn target(&self, path: &str) -> Option<Node> {
+        match self.get(path)? {
+            Node::Link(target) => self.get(&target),
+            node => Some(node),
+        }
+    }
+
     pub(crate) fn children(&self, path: &str) -> Option<Vec<(String, Node)>> {
+        let path = match self.get(path) {
+            Some(Node::Link(target)) => target,
+            _ => path.to_owned(),
+        };
         let dirs = self.0.lock().unwrap();
-        Some(dirs.get(path)?.iter().map(|(name, node)| (name.clone(), node.clone())).collect())
+        Some(dirs.get(&path)?.iter().map(|(name, node)| (name.clone(), node.clone())).collect())
     }
 
     pub(crate) fn create(&self, path: &str) -> Result<Node, StatusCode> {
@@ -173,6 +191,20 @@ impl Files {
                 Ok(())
             }
         }
+    }
+
+    /// Like OpenSSH: a folder must be empty.
+    pub(crate) fn remove_dir(&self, path: &str) -> Result<(), StatusCode> {
+        let mut dirs = self.0.lock().unwrap();
+        match dirs.get(path) {
+            None => return Err(StatusCode::NoSuchFile),
+            Some(children) if !children.is_empty() || path == "/" => return Err(StatusCode::Failure),
+            Some(_) => {}
+        }
+        dirs.remove(path);
+        let (parent, name) = split(path);
+        dirs.get_mut(parent).and_then(|dir| dir.remove(name));
+        Ok(())
     }
 
     /// Like OpenSSH: returns a generic failure if the target exists.
@@ -221,6 +253,10 @@ impl Node {
                 attrs.size = Some(4096);
                 attrs.set_type(FileMode::DIR);
             }
+            Node::Link(target) => {
+                attrs.size = Some(target.len() as u64);
+                attrs.set_type(FileMode::LNK);
+            }
             Node::Bytes(bytes) => {
                 attrs.size = Some(bytes.lock().unwrap().len() as u64);
                 attrs.set_type(FileMode::REG);
@@ -238,7 +274,7 @@ impl Node {
             if offset >= size { Err(StatusCode::Eof) } else { Ok((size - offset).min(len.into()) as usize) }
         };
         match self {
-            Node::Dir => Err(StatusCode::Failure),
+            Node::Dir | Node::Link(_) => Err(StatusCode::Failure),
             Node::Bytes(bytes) => {
                 let bytes = bytes.lock().unwrap();
                 let count = slice(bytes.len() as u64)?;
