@@ -55,5 +55,6 @@ The prototype, the first measurements and the design sources are in a separate r
 - Creating, renaming and deleting work on the server only, not in the panel with the computer's files.
 - A paused job keeps its place among the two jobs that run at the same time.
 - The panel with the computer's files does not follow changes made by other apps; F5 refreshes it.
-- A real SSH server, login with a key and a slow connection have not been tried.
+- A real server was tried only on the same computer: OpenSSH 9.0 from Git for Windows, logging in with Ed25519 and RSA keys. A distant server, a password login on OpenSSH and OpenSSH on Linux have not been tried; slow links were only simulated.
+  To run these tests against another server, see the first lines of `crates/butterfile-core/tests/openssh.rs` and `app/e2e/openssh.mjs`.
 - The trademark and the domain name have not been registered.

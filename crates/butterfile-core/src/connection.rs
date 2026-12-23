@@ -1,8 +1,13 @@
-use std::{fmt, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use russh::{
     Disconnect, client,
-    keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
+    keys::{HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
 };
 
 use tokio::{net::TcpStream, sync::watch};
@@ -79,6 +84,16 @@ impl client::Handler for ClientHandler {
     }
 }
 
+fn load_key(path: &Path, passphrase: Option<&Secret>) -> Result<PrivateKey> {
+    use russh::keys::{Error::KeyIsEncrypted, load_secret_key};
+    match (load_secret_key(path, passphrase.map(Secret::expose)), passphrase) {
+        (Err(KeyIsEncrypted), None) => Err(Error::PassphraseNeeded),
+        // The library reports a wrong passphrase as a damaged key.
+        (Err(_), Some(_)) if matches!(load_secret_key(path, None), Err(KeyIsEncrypted)) => Err(Error::WrongPassphrase),
+        (loaded, _) => Ok(loaded?),
+    }
+}
+
 /// A single SSH connection. SFTP and the terminal open separate channels on it.
 #[derive(Clone)]
 pub struct Connection {
@@ -113,8 +128,7 @@ impl Connection {
                 handle.authenticate_password(options.user, password.0).await?
             }
             Auth::KeyFile { path, passphrase } => {
-                let key =
-                    russh::keys::load_secret_key(path, passphrase.as_ref().map(|p| p.0.as_str()))?;
+                let key = load_key(&path, passphrase.as_ref())?;
                 let hash = handle.best_supported_rsa_hash().await?.flatten();
                 let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
                 handle.authenticate_publickey(options.user, key).await?

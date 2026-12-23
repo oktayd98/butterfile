@@ -1,15 +1,17 @@
 use std::{
-    collections::{HashMap, HashSet},
-    future::Future,
+    collections::{BTreeMap, HashMap, HashSet},
+    future::{Future, poll_fn},
     path::{Path, PathBuf},
     pin::pin,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    task::Poll,
     time::{Duration, Instant},
 };
 
+use futures_util::{StreamExt, TryStreamExt, stream, stream::FuturesUnordered};
 use serde::Serialize;
 use tokio::sync::{Semaphore, watch};
 
@@ -17,6 +19,12 @@ use crate::{Entry, EntryKind, Error, Result, Sftp, join_remote, sftp::part_path}
 
 /// Number of jobs that run at the same time. The rest wait in the queue.
 const PARALLEL: usize = 2;
+/// Files of one job that are copied at the same time. Each small file costs several round trips, so
+/// one by one they take minutes on a distant server however fast the link is.
+const FILES_AT_ONCE: usize = 16;
+/// No further file is started while this many bytes are being copied: large files gain nothing.
+const BYTES_AT_ONCE: u64 = 4 << 20;
+const SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
 const REPORT_EVERY: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -70,12 +78,14 @@ enum Control {
 struct Resume {
     /// Remote paths of the finished files.
     finished: HashSet<String>,
-    /// The file this job created but could not finish.
-    partial: Option<Partial>,
+    /// The files this job created but has not finished.
+    partial: HashSet<Partial>,
+    /// Files that may or may not exist at the target yet, because their creation was just asked for.
+    creating: HashSet<String>,
     overwrite: bool,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum Partial {
     Remote(String),
     Local(PathBuf),
@@ -241,15 +251,16 @@ impl Transfers {
                 let _slot = inner.slots.acquire().await.expect("the queue is never closed");
                 run(&inner, &job, &sftp).await
             };
-            let outcome = steered(work, control).await;
+            let settled = || job.resume.lock().unwrap().creating.is_empty();
+            let outcome = steered(work, control, settled).await;
             if outcome.is_none() {
                 // A partial file must not look complete.
-                let partial = job.resume.lock().unwrap().partial.take();
-                match partial {
-                    Some(Partial::Remote(path)) => drop(sftp.remove_file(&path).await),
-                    Some(Partial::Local(path)) => drop(tokio::fs::remove_file(path).await),
-                    None => {}
-                }
+                let partial = std::mem::take(&mut job.resume.lock().unwrap().partial);
+                let remove = async |file| match file {
+                    Partial::Remote(path) => drop(sftp.remove_file(&path).await),
+                    Partial::Local(path) => drop(tokio::fs::remove_file(path).await),
+                };
+                stream::iter(partial).for_each_concurrent(FILES_AT_ONCE, remove).await;
             }
             inner.change(&job, |view| {
                 (view.state, view.message) = match outcome {
@@ -282,14 +293,26 @@ impl Inner {
     }
 }
 
-/// Makes a job pausable and cancellable. A paused job is not polled; a cancelled job is dropped and
-/// `None` is returned.
-async fn steered<F: Future>(work: F, mut control: watch::Receiver<Control>) -> Option<F::Output> {
+/// Makes a job pausable and cancellable. A paused job is not polled. A cancelled job is dropped once
+/// it is `settled`, that is, once it is known which files it has to clean up; `None` is returned.
+async fn steered<F: Future>(
+    work: F,
+    mut control: watch::Receiver<Control>,
+    settled: impl Fn() -> bool,
+) -> Option<F::Output> {
     let mut work = pin!(work);
     loop {
         let now = *control.borrow_and_update();
         match now {
-            Control::Cancel => return None,
+            Control::Cancel => {
+                let settle = poll_fn(|cx| {
+                    let ready = settled() || work.as_mut().poll(cx).is_ready() || settled();
+                    if ready { Poll::Ready(()) } else { Poll::Pending }
+                });
+                // The server may no longer answer.
+                let _ = tokio::time::timeout(SETTLE_TIMEOUT, settle).await;
+                return None;
+            }
             Control::Pause => control.changed().await.ok()?,
             Control::Run => tokio::select! {
                 biased;
@@ -322,7 +345,8 @@ async fn run(inner: &Inner, job: &Job, sftp: &Sftp) -> std::result::Result<(), S
     };
 
     let (finished, partial, overwrite) = {
-        let resume = job.resume.lock().unwrap();
+        let mut resume = job.resume.lock().unwrap();
+        resume.creating.clear();
         (resume.finished.clone(), resume.partial.clone(), resume.overwrite)
     };
     let (mut done, mut files_done) = (0, 0);
@@ -336,7 +360,7 @@ async fn run(inner: &Inner, job: &Job, sftp: &Sftp) -> std::result::Result<(), S
             files_done += 1;
             continue;
         }
-        if file.taken && partial != Some(Partial::Remote(file.remote.clone())) {
+        if file.taken && !partial.contains(&Partial::Remote(file.remote.clone())) {
             conflicts.push(split(&file.remote).1.to_owned());
         }
         waiting.push(file);
@@ -353,23 +377,83 @@ async fn run(inner: &Inner, job: &Job, sftp: &Sftp) -> std::result::Result<(), S
         }));
     }
 
-    for dir in plan.new_dirs {
+    create_dirs(sftp, plan.new_dirs).await?;
+
+    let progress = Mutex::new(Progress { done, reported: Instant::now() });
+    let mut waiting = waiting.into_iter().peekable();
+    let mut copying = FuturesUnordered::new();
+    let mut bytes = 0;
+    let mut failed = None;
+    loop {
+        while failed.is_none()
+            && *job.control.borrow() != Control::Cancel
+            && copying.len() < FILES_AT_ONCE
+            && let Some(file) = waiting.next_if(|next| copying.is_empty() || bytes + next.size <= BYTES_AT_ONCE)
+        {
+            bytes += file.size;
+            let progress = &progress;
+            copying.push(async move { (copy(inner, job, sftp, &file, progress).await, file) });
+        }
+        let Some((copied, file)) = copying.next().await else { break };
+        bytes -= file.size;
+        match copied {
+            Ok(()) => {
+                files_done += 1;
+                job.resume.lock().unwrap().finished.insert(file.remote);
+                report(inner, job, &progress, |view| view.files_done = files_done);
+            }
+            // The files already being copied are finished first, so that none is left half done.
+            Err(error) => failed = failed.or(Some(error)),
+        }
+    }
+    if let Some(error) = failed {
+        return Err(error.into());
+    }
+    // A file may have changed its size since the plan was made.
+    inner.change(job, |view| {
+        view.done = view.total;
+        false
+    });
+    Ok(())
+}
+
+/// Bytes copied by all files of a job together.
+struct Progress {
+    done: u64,
+    reported: Instant,
+}
+
+/// Tells the UI, unless it was told a moment ago. The last state always reaches it, because the job
+/// reports its end.
+fn report(inner: &Inner, job: &Job, progress: &Mutex<Progress>, change: impl FnOnce(&mut Transfer)) {
+    let (done, due) = {
+        let mut progress = progress.lock().unwrap();
+        let due = progress.reported.elapsed() >= REPORT_EVERY;
+        if due {
+            progress.reported = Instant::now();
+        }
+        (progress.done, due)
+    };
+    inner.change(job, |view| {
+        view.done = done;
+        change(view);
+        due
+    });
+}
+
+async fn create_dirs(sftp: &Sftp, dirs: Vec<NewDir>) -> Result<()> {
+    let mut remote = Vec::new();
+    for dir in dirs {
         match dir {
-            NewDir::Remote(path) => sftp.create_dir(&path).await?,
+            NewDir::Remote(path) => remote.push(path),
             NewDir::Local(path) => {
                 tokio::fs::create_dir_all(&path).await.map_err(|e| Error::local(&path, e))?;
             }
         }
     }
-    for file in waiting {
-        copy(inner, job, sftp, &file, done).await?;
-        done += file.size;
-        files_done += 1;
-        job.resume.lock().unwrap().finished.insert(file.remote);
-        inner.change(job, |view| {
-            (view.done, view.files_done) = (done, files_done);
-            true
-        });
+    for level in by_depth(remote) {
+        let create = async |path: String| sftp.create_dir(&path).await;
+        stream::iter(level).map(Ok).try_for_each_concurrent(FILES_AT_ONCE, create).await?;
     }
     Ok(())
 }
@@ -431,8 +515,17 @@ fn scan(sources: &[PathBuf], to: &str) -> std::io::Result<Scan> {
     Ok(found)
 }
 
-async fn names(sftp: &Sftp, dir: &str) -> Result<HashMap<String, EntryKind>> {
-    Ok(sftp.list(dir).await?.into_iter().map(|e| (e.name, e.kind)).collect())
+fn by_name(entries: Vec<Entry>) -> HashMap<String, EntryKind> {
+    entries.into_iter().map(|e| (e.name, e.kind)).collect()
+}
+
+/// Remote folders of the same depth do not depend on each other. The top ones come first.
+fn by_depth(dirs: impl IntoIterator<Item = String>) -> impl Iterator<Item = Vec<String>> {
+    let mut levels: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for dir in dirs {
+        levels.entry(dir.matches('/').count()).or_default().push(dir);
+    }
+    levels.into_values()
 }
 
 fn split(remote: &str) -> (&str, &str) {
@@ -449,18 +542,20 @@ async fn plan_upload(sftp: &Sftp, sources: Vec<PathBuf>, to: String) -> Result<P
         tokio::task::spawn_blocking(move || scan(&sources, &root)).await.map_err(std::io::Error::other)??;
 
     // What exists at the target is learned before writing starts; new folders are not listed.
-    let mut existing = HashMap::from([(to.clone(), names(sftp, &to).await?)]);
+    let mut existing = HashMap::from([(to.clone(), by_name(sftp.list(&to).await?))]);
     let mut plan = Plan::default();
-    for dir in found.dirs {
-        let (parent, name) = split(&dir);
-        match existing.get(parent).and_then(|names| names.get(name)) {
-            Some(EntryKind::File | EntryKind::Other) => return Err(Error::AlreadyExists(dir)),
-            Some(_) => {
-                let inside = names(sftp, &dir).await?;
-                existing.insert(dir, inside);
+    for level in by_depth(found.dirs) {
+        let mut present = Vec::new();
+        for dir in level {
+            let (parent, name) = split(&dir);
+            match existing.get(parent).and_then(|names| names.get(name)) {
+                Some(EntryKind::File | EntryKind::Other) => return Err(Error::AlreadyExists(dir)),
+                Some(_) => present.push(dir),
+                None => plan.new_dirs.push(NewDir::Remote(dir)),
             }
-            None => plan.new_dirs.push(NewDir::Remote(dir)),
         }
+        let lists: Vec<_> = sftp.list_all(present.clone()).try_collect().await?;
+        existing.extend(present.into_iter().zip(lists.into_iter().map(by_name)));
     }
     for (local, remote, size) in found.files {
         let (parent, name) = split(&remote);
@@ -566,43 +661,42 @@ async fn add_file(plan: &mut Plan, remote: String, entry: &Entry, local: PathBuf
     Ok(())
 }
 
-async fn copy(inner: &Inner, job: &Job, sftp: &Sftp, file: &PlannedFile, before: u64) -> Result<()> {
+async fn copy(inner: &Inner, job: &Job, sftp: &Sftp, file: &PlannedFile, progress: &Mutex<Progress>) -> Result<()> {
     let partial = match job.work {
         // When overwriting an existing remote file, cancelling must not delete it.
         Work::Upload { .. } if file.taken => None,
         Work::Upload { .. } => Some(Partial::Remote(file.remote.clone())),
         Work::Download { .. } => Some(Partial::Local(part_path(&file.local))),
     };
-    // The unfinished file of a download has a name of its own, so it can be noted right away.
-    let mut started = matches!(partial, Some(Partial::Local(_)));
-    if started {
-        job.resume.lock().unwrap().partial.clone_from(&partial);
-    }
-    let mut reported = Instant::now();
-    let progress = |bytes| {
+    let mut started = false;
+    job.resume.lock().unwrap().creating.insert(file.remote.clone());
+    let mut before = 0;
+    let on_bytes = |bytes| {
         if !started {
             started = true;
-            if partial.is_some() {
-                job.resume.lock().unwrap().partial.clone_from(&partial);
-            }
+            let mut resume = job.resume.lock().unwrap();
+            resume.partial.extend(partial.clone());
+            resume.creating.remove(&file.remote);
         }
-        if reported.elapsed() >= REPORT_EVERY {
-            reported = Instant::now();
-            inner.change(job, |view| {
-                view.done = before + bytes;
-                true
-            });
-        }
+        progress.lock().unwrap().done += bytes - before;
+        before = bytes;
+        report(inner, job, progress, |_| {});
     };
-    match job.work {
-        Work::Upload { .. } => sftp.upload(&file.local, &file.remote, file.taken, progress).await?,
-        Work::Download { .. } => {
-            let bytes = sftp.download(&file.remote, &file.local, file.taken, progress).await?;
-            keep_date(file).await;
-            bytes
-        }
+    let copied = match job.work {
+        Work::Upload { .. } => sftp.upload(&file.local, &file.remote, file.taken, on_bytes).await,
+        Work::Download { .. } => sftp.download(&file.remote, &file.local, file.taken, on_bytes).await,
     };
-    job.resume.lock().unwrap().partial = None;
+    {
+        let mut resume = job.resume.lock().unwrap();
+        resume.creating.remove(&file.remote);
+        if let (Ok(_), Some(partial)) = (&copied, &partial) {
+            resume.partial.remove(partial);
+        }
+    }
+    copied?;
+    if matches!(job.work, Work::Download { .. }) {
+        keep_date(file).await;
+    }
     Ok(())
 }
 

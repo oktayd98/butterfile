@@ -87,7 +87,7 @@ impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         let code = match &error {
             Error::AuthRejected => "auth",
-            Error::Key(_) => "key",
+            Error::Key(_) | Error::PassphraseNeeded | Error::WrongPassphrase => "key",
             Error::HostKeyRejected => "rejected",
             Error::HostKeyChanged { .. } => "hostKeyChanged",
             Error::AlreadyExists(_) => "exists",

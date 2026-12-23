@@ -3,7 +3,7 @@
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use butterfile_core::{
@@ -309,6 +309,52 @@ async fn pause_stops_progress_and_cancel_removes_the_partial_file() {
     watched.transfers.cancel(id);
     watched.reach(TransferState::Cancelled).await;
     assert!(!sftp.exists("/incoming/big.bin").await.unwrap());
+}
+
+/// One by one, 300 files would need more than 900 round trips of 40 ms.
+#[tokio::test]
+async fn many_small_files_are_fast_on_a_slow_link_and_can_be_cancelled() {
+    let options = Options { one_way_latency: Duration::from_millis(20), ..Default::default() };
+    let server = TestServer::start_with(Files::sample(), options).await.unwrap();
+    let (_connection, sftp) = sftp(&server).await;
+    let dir = TempDir::new("small");
+    let tree = dir.0.join("tree");
+    for i in 0..300 {
+        let folder = tree.join(format!("{}/sub", i % 6));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(i.to_string()), format!("content {i}")).unwrap();
+    }
+
+    let watched = Watched::new();
+    let started = Instant::now();
+    let id = watched.transfers.upload(sftp.clone(), "s1", vec![tree], "/incoming");
+    while watched.last().is_none_or(|t| t.files_done < 40) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    watched.transfers.cancel(id);
+    let stopped = watched.reach(TransferState::Cancelled).await;
+    let files = async |root: &str| {
+        let found = sftp.walk(root).await.unwrap();
+        found.into_iter().map(|i| i.entry).filter(|e| e.kind == EntryKind::File).collect::<Vec<_>>()
+    };
+    // Every file that is there is complete, and the finished ones are known.
+    let left = files("/incoming/tree").await;
+    assert!(left.iter().all(|f| f.size == format!("content {}", f.name).len() as u64), "{left:?}");
+    assert!(left.len() < 300 && left.len() == stopped.files_done, "{} {stopped:?}", left.len());
+
+    watched.transfers.retry(id, sftp.clone(), false);
+    let done = watched.reach(TransferState::Done).await;
+    assert_eq!((done.files_done, done.done), (300, done.total));
+    assert_eq!(files("/incoming/tree").await.len(), 300);
+
+    let back = dir.0.join("back");
+    std::fs::create_dir(&back).unwrap();
+    let watched = Watched::new();
+    watched.transfers.download(sftp.clone(), "s1", vec!["/incoming/tree".into()], back.clone());
+    let done = watched.reach(TransferState::Done).await;
+    assert_eq!((done.files_done, done.done), (300, done.total));
+    assert_eq!(std::fs::read_to_string(back.join("tree/5/sub/299")).unwrap(), "content 299");
+    assert!(started.elapsed() < Duration::from_secs(30), "{:?}", started.elapsed());
 }
 
 #[tokio::test]

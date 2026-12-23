@@ -20,8 +20,12 @@ pub enum Error {
     InvalidName(String),
     #[error("no permission: {0}")]
     PermissionDenied(String),
-    #[error("the private key could not be read: {0}")]
+    #[error("the private key could not be read: {}", key_text(.0))]
     Key(#[from] russh::keys::Error),
+    #[error("the private key has a passphrase; enter it in the server settings")]
+    PassphraseNeeded,
+    #[error("the passphrase of the private key is wrong")]
+    WrongPassphrase,
     #[error("SSH: {}", ssh_text(.0))]
     Ssh(russh::Error),
     #[error("SFTP: {0}")]
@@ -45,6 +49,13 @@ pub(crate) fn io_text(error: &std::io::Error) -> String {
         Some(11001 | 11004) => "the server address was not found".into(),
         Some(code) => format!("{} (error {code})", error.kind()),
         None => error.to_string(),
+    }
+}
+
+fn key_text(error: &russh::keys::Error) -> String {
+    match error {
+        russh::keys::Error::IO(error) => io_text(error),
+        other => other.to_string(),
     }
 }
 

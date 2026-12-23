@@ -1,13 +1,14 @@
 use std::{
     cmp::Reverse,
-    collections::{HashSet, VecDeque},
+    collections::HashSet,
     io::SeekFrom,
     path::{Path, PathBuf},
+    pin::pin,
     sync::Arc,
 };
 
 use futures_util::{
-    StreamExt,
+    Stream, StreamExt,
     stream::{self, FuturesOrdered},
 };
 use russh_sftp::{
@@ -23,6 +24,7 @@ use crate::{Connection, Error, Result};
 const READDIR_PIPELINE: usize = 32;
 /// Number of delete requests sent without waiting for replies.
 const REMOVE_PIPELINE: usize = 32;
+const FOLDERS_AT_ONCE: usize = 8;
 const COPY_BUFFER: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,22 +267,39 @@ impl Sftp {
     /// Returns everything under `root`, parent folders first. Symbolic links are not followed.
     pub async fn walk(&self, root: &str) -> Result<Vec<WalkItem>> {
         let mut found = Vec::new();
-        let mut queue = VecDeque::from([(root.to_owned(), Vec::<String>::new())]);
-        while let Some((dir, prefix)) = queue.pop_front() {
-            for entry in self.list(&dir).await? {
-                let remote = join_remote(&dir, &entry.name);
-                let mut relative = prefix.clone();
-                relative.push(entry.name.clone());
-                if entry.kind == EntryKind::Dir {
-                    queue.push_back((remote.clone(), relative.clone()));
+        let mut level = vec![(root.to_owned(), Vec::<String>::new())];
+        while !level.is_empty() {
+            let dirs = level.iter().map(|(dir, _)| dir.clone()).collect();
+            let mut lists = pin!(self.list_all(dirs));
+            let mut next = Vec::new();
+            for (dir, prefix) in &level {
+                for entry in lists.next().await.expect("one list for each folder")? {
+                    let remote = join_remote(dir, &entry.name);
+                    let mut relative = prefix.clone();
+                    relative.push(entry.name.clone());
+                    if entry.kind == EntryKind::Dir {
+                        next.push((remote.clone(), relative.clone()));
+                    }
+                    found.push(WalkItem { remote, relative, entry });
                 }
-                found.push(WalkItem { remote, relative, entry });
             }
+            level = next;
         }
         Ok(found)
     }
 
-    /// `progress` is called with the total number of bytes transferred so far.
+    /// Lists several folders at the same time; the results come in the order of `dirs`.
+    pub(crate) fn list_all(&self, dirs: Vec<String>) -> impl Stream<Item = Result<Vec<Entry>>> + Send {
+        let sftp = self.clone();
+        let list = move |dir: String| {
+            let sftp = sftp.clone();
+            async move { sftp.list(&dir).await }
+        };
+        stream::iter(dirs).map(list).buffered(FOLDERS_AT_ONCE)
+    }
+
+    /// `progress` is called with the total number of bytes transferred so far; the first call, with
+    /// 0, means that the file now exists at the target.
     pub async fn upload(
         &self,
         local: &Path,
@@ -302,6 +321,7 @@ impl Sftp {
             }
             Err(error) => return Err(Error::sftp(remote, error)),
         };
+        progress(0);
 
         let copied = async {
             let mut buffer = vec![0; COPY_BUFFER];
@@ -327,7 +347,7 @@ impl Sftp {
         copied
     }
 
-    /// Writes to `*.butterfile-part` first and renames it to the real name when done.
+    /// `progress` is as in [`Sftp::upload`]. Writes to `*.butterfile-part` first and renames it to the real name when done.
     pub async fn download(
         &self,
         remote: &str,
@@ -344,6 +364,7 @@ impl Sftp {
 
         let copied: Result<u64> = async {
             let mut target = tokio::fs::File::create(&part).await?;
+            progress(0);
             let mut buffer = vec![0; COPY_BUFFER];
             let mut total = 0;
             loop {
