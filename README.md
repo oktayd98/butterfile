@@ -1,6 +1,6 @@
 # Butterfile
 
-An SFTP file manager and terminal for Windows and macOS. The Windows version is in development; adding servers, browsing, moving, uploading and downloading files, and the terminal work. The app's on-screen text is Turkish.
+An SFTP file manager and terminal for Windows and macOS. The Windows version is in development; adding servers, browsing, moving, uploading and downloading files, and the terminal work. The app is in English only.
 
 ## Setting up a new computer
 

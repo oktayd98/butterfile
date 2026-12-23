@@ -18,10 +18,10 @@
 </script>
 
 <header data-tauri-drag-region>
-  <nav aria-label="Sekmeler">
+  <nav aria-label="Tabs">
     {#each store.tabs as tab (tab.id)}
       {const active = $derived(tab === store.tab)}
-      {const color = $derived(colorOf(store.servers.get(tab.server)?.group.color ?? "gray"))}
+      {const color = $derived(colorOf(store.servers.get(tab.server)?.group?.color ?? "gray"))}
       {const state = $derived(store.links[tab.server]?.state)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class={["tab", { active }]} style:--fill={color.fill} style:--accent={color.line}
@@ -30,17 +30,17 @@
           {#if state === "off" || state === "retrying"}<Warning size={14} />{:else}<span class="mark"></span>{/if}
           <strong>{store.name(tab.server)}</strong><span class="folder">{last(tab.path)}</span>
         </button>
-        <button class="o close" onclick={() => store.closeTab(tab)} aria-label="Sekmeyi kapat"><Icon name="close" size={14} /></button>
+        <button class="o close" onclick={() => store.closeTab(tab)} aria-label="Close tab"><Icon name="close" size={14} /></button>
       </div>
     {/each}
-    <button class="h add" onclick={() => (store.dialog = { server: null })} aria-label="Sunucu ekle" title="Sunucu ekle"><Icon name="plus" /></button>
+    <button class="h add" onclick={() => (store.dialog = { server: null })} aria-label="Add server" title="Add server"><Icon name="plus" /></button>
   </nav>
   <div class="window">
-    <button class="h" onclick={() => appWindow.minimize()} aria-label="Simge durumuna küçült"><Icon name="minimize" size={14} /></button>
-    <button class="h" onclick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Önceki boyut" : "Ekranı kapla"}>
+    <button class="h" onclick={() => appWindow.minimize()} aria-label="Minimize"><Icon name="minimize" size={14} /></button>
+    <button class="h" onclick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"}>
       <Icon name={maximized ? "restore" : "maximize"} size={14} />
     </button>
-    <button class="quit" onclick={() => appWindow.close()} aria-label="Kapat"><Icon name="close" size={16} /></button>
+    <button class="quit" onclick={() => appWindow.close()} aria-label="Close"><Icon name="close" size={16} /></button>
   </div>
 </header>
 

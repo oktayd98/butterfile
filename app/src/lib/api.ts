@@ -4,6 +4,9 @@ export type Login = { kind: "password" } | { kind: "key"; path: string };
 export interface Server { id: string; name: string; host: string; port: number; user: string; login: Login }
 export interface Group { id: string; name: string; color: string; open: boolean; servers: Server[] }
 
+/** `ungrouped`: servers that are in no group. */
+export interface Servers { groups: Group[]; ungrouped: Server[] }
+
 /** `Failure` on the Rust side: `code` selects the behavior, `message` is shown to the user. */
 export interface Failure { code: string; message: string; expected?: string; presented?: string }
 
@@ -54,9 +57,11 @@ async function listing(command: string, args: Record<string, string>): Promise<L
 }
 
 export const api = {
-  loadSettings: () => invoke<Group[]>("load_settings"),
-  saveServer: (form: ServerForm) => invoke<{ id: string; groups: Group[] }>("save_server", { form }),
-  deleteServer: (id: string) => invoke<Group[]>("delete_server", { id }),
+  loadSettings: () => invoke<Servers>("load_settings"),
+  saveServer: (form: ServerForm) => invoke<Servers & { id: string }>("save_server", { form }),
+  deleteServer: (id: string) => invoke<Servers>("delete_server", { id }),
+  moveServer: (id: string, group: string | null) => invoke<Servers>("move_server", { id, group }),
+  deleteGroup: (id: string) => invoke<Servers>("delete_group", { id }),
   setGroupOpen: (id: string, open: boolean) => invoke<void>("set_group_open", { id, open }),
   connect: (server: string) => invoke<string>("connect", { server }),
   disconnect: (server: string) => invoke<void>("disconnect", { server }),

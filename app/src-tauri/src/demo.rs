@@ -28,7 +28,8 @@ pub async fn start(vault: &Vault) -> Result<(Store, Option<TestServer>), Box<dyn
         login: Login::Password,
     };
     vault.set("demo-1", Secret::new(password.clone()))?;
-    vault.set("demo-2", Secret::new(password))?;
+    vault.set("demo-2", Secret::new(password.clone()))?;
+    vault.set("demo-3", Secret::new(password))?;
     let group = |id: &str, name: &str, color: &str, servers| Group {
         id: id.into(),
         name: name.into(),
@@ -38,9 +39,11 @@ pub async fn start(vault: &Vault) -> Result<(Store, Option<TestServer>), Box<dyn
     };
     store.update(|s| {
         s.groups = vec![
-            group("g1", "Üretim", "red", vec![entry("demo-1", "web-01", port)]),
+            group("g1", "Production", "red", vec![entry("demo-1", "web-01", port)]),
             group("g2", "Test", "blue", vec![entry("demo-2", "staging", port)]),
+            group("g3", "Personal", "green", vec![]),
         ];
+        s.servers = vec![entry("demo-3", "backup", port)];
         Ok(())
     })?;
     Ok((store, server))

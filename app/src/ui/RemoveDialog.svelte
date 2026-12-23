@@ -1,11 +1,11 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { count } from "../lib/format";
+  import { count, items } from "../lib/format";
   import { store } from "../lib/state.svelte";
   import Modal from "./Modal.svelte";
 
   let { names, folders, links }: { names: string[]; folders: number; links: number } = $props();
-  const title = $derived(names.length === 1 ? `"${names[0]}" silinsin mi?` : `${count(names.length)} öğe silinsin mi?`);
+  const title = $derived(names.length === 1 ? `Delete "${names[0]}"?` : `Delete ${items(names.length)}?`);
   let progress = $state.raw<{ done: number; total: number } | null>(null);
   let running = $state(false);
 
@@ -16,24 +16,24 @@
   const close = () => (running ? void api.stopRemoval() : (store.removing = null));
 </script>
 
-<Modal width={440} label={running ? "Siliniyor" : title} onclose={close}>
+<Modal width={440} label={running ? "Deleting" : title} onclose={close}>
   {#if running}
-    <h2>Siliniyor</h2>
-    <p>{progress ? `${count(progress.done)} / ${count(progress.total)} öğe silindi` : "Klasörlerin içi okunuyor…"}</p>
+    <h2>Deleting</h2>
+    <p>{progress ? `${count(progress.done)} of ${items(progress.total)} deleted` : "Reading the folders…"}</p>
     <progress value={progress?.done} max={progress?.total || 1}></progress>
-    <div class="acts"><button class="secondary" onclick={close}>Durdur</button></div>
+    <div class="acts"><button class="secondary" onclick={close}>Stop</button></div>
   {:else}
     <h2>{title}</h2>
     <p>
-      {#if folders === 1 && names.length === 1}Klasör, içindeki her şeyle birlikte silinir.
-      {:else if folders}Seçilenler arasında {count(folders)} klasör var. Klasörler, içlerindeki her şeyle birlikte silinir.{/if}
-      {#if links}Bağlantıların yalnızca kendisi silinir, gösterdikleri dosya veya klasör kalır.{/if}
-      Bu işlem geri alınamaz.
+      {#if folders === 1 && names.length === 1}The folder is deleted with everything in it.
+      {:else if folders}The selection includes {items(folders, "folder")}. Folders are deleted with everything in them.{/if}
+      {#if links}Only the links themselves are deleted; what they point to stays.{/if}
+      This cannot be undone.
     </p>
     <div class="acts">
-      <button class="secondary danger" onclick={start}>Sil</button>
+      <button class="secondary danger" onclick={start}>Delete</button>
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="primary" autofocus onclick={close}>Vazgeç</button>
+      <button class="primary" autofocus onclick={close}>Cancel</button>
     </div>
   {/if}
 </Modal>

@@ -60,7 +60,7 @@ impl App {
             .get(server)
             .filter(|s| !s.connection.is_closed())
             .cloned()
-            .ok_or_else(|| Failure::new("closed", "sunucuya bağlı değil"))
+            .ok_or_else(|| Failure::new("closed", "not connected to the server"))
     }
 }
 

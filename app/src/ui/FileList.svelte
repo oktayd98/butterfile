@@ -18,15 +18,16 @@
   const OVERSCAN = 18;
   type Column = [SortKey, string];
   const COLUMNS: Column[] = local
-    ? [["name", "Ad"], ["size", "Boyut"]]
-    : [["name", "Ad"], ["modified", "Değiştirilme"], ["size", "Boyut"], ["owner", "Sahip"], ["mode", "İzinler"]];
+    ? [["name", "Name"], ["size", "Size"]]
+    : [["name", "Name"], ["modified", "Modified"], ["size", "Size"], ["owner", "Owner"], ["mode", "Permissions"]];
 
   let section: HTMLElement;
   let list: HTMLDivElement;
   let pool: Row[] = [];
   let cursor = $state(0);
   let anchor = 0;
-  let press: { x: number; y: number } | null = null;
+  /** `area`: moving selects an area instead of dragging files. `kept` stays selected while doing so. */
+  let press: { x: number; y: number; area: boolean; kept: ReadonlySet<number> } | null = null;
   let menu = $state<{ x: number; y: number; to: string; onRow: boolean } | null>(null);
 
   // Rows are drawn by hand, not by Svelte: the number of elements is fixed, and scrolling changes
@@ -51,6 +52,15 @@
       }
       this.element.append(this.hint);
       list.append(this.element);
+    }
+
+    /** Where the part that drags the file ends on screen: after the name, or a little later if it is short. */
+    gripEnd() {
+      const name = this.icon.parentElement!;
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const { left, right } = name.getBoundingClientRect();
+      return Math.max(left + 80, Math.min(range.getBoundingClientRect().right, right) + 4);
     }
 
     set(column: SortKey, text: () => string) {
@@ -120,6 +130,7 @@
   $effect(() => {
     const { data, rows } = pane;
     if (shown.pane !== pane || shown.rows !== rows) {
+      endArea();
       const fresh = shown.pane !== pane || (shown.data !== data && pane.scrollTop === 0);
       shown = { pane, data, rows };
       if (fresh) cursor = anchor = 0;
@@ -143,6 +154,7 @@
     requestAnimationFrame(() => {
       queued = false;
       render();
+      if (area) sweep();
     });
   }
 
@@ -208,27 +220,90 @@
     else if (event.key === "Backspace") pane.up();
     else if (event.key === "F2" && !local) store.askRename(pane as Tab);
     else if (event.key === "Delete" && !local) store.askRemove(pane as Tab);
-    else if (event.key === "Escape") pane.selected = new Set();
+    else if (event.key === "Escape") {
+      const kept = area ? press!.kept : new Set<number>();
+      endArea();
+      pane.selected = kept;
+    }
     else if (event.key.toLowerCase() === "a" && event.ctrlKey) pane.selected = new Set(pane.rows);
     else return;
     event.preventDefault();
   }
 
+  // --- Selecting an area ---
+  /** Start of the area in list coordinates, and the rows it covers now. */
+  let area: { x: number; y: number; first: number; last: number } | null = null;
+  let frame = $state.raw<{ left: number; top: number; width: number; height: number } | null>(null);
+  let pointer = { x: 0, y: 0 };
+  let scrolling = 0;
+
+  /** As in Explorer: the icon and the name drag the file, the rest of an unselected row does not. */
+  function grabs(row: number, x: number) {
+    if (row < 0 || !pane.path) return false;
+    return pane.selected.has(pane.rows[row]) || x <= pool[row % pool.length].gripEnd();
+  }
+
+  function sweep() {
+    if (!area || !press) return;
+    const box = list.getBoundingClientRect();
+    const height = Math.max(pane.rows.length * ROW, list.clientHeight);
+    const x = Math.max(0, Math.min(list.clientWidth, pointer.x - box.left));
+    const inside = Math.max(box.top, Math.min(box.bottom, pointer.y));
+    const y = Math.max(0, Math.min(height, inside - box.top + list.scrollTop));
+    const top = Math.min(area.y, y);
+    const bottom = Math.max(area.y, y);
+    frame = { left: Math.min(area.x, x), top, width: Math.abs(area.x - x), height: bottom - top };
+
+    const first = Math.floor(top / ROW);
+    const last = Math.min(pane.rows.length - 1, Math.floor(bottom / ROW));
+    if (first !== area.first || last !== area.last) {
+      area.first = first;
+      area.last = last;
+      const selected = new Set(press.kept);
+      for (let r = first; r <= last; r++) selected.add(pane.rows[r]);
+      pane.selected = selected;
+      if (first <= last) [anchor, cursor] = y < area.y ? [last, first] : [first, last];
+    }
+    // Beyond the edge the list scrolls, faster the farther away the pointer is.
+    if (pointer.y !== inside && !scrolling) scrolling = requestAnimationFrame(pull);
+  }
+
+  function pull() {
+    scrolling = 0;
+    if (!area) return;
+    const box = list.getBoundingClientRect();
+    const beyond = pointer.y < box.top ? pointer.y - box.top : Math.max(0, pointer.y - box.bottom);
+    if (!beyond) return;
+    list.scrollTop += Math.sign(beyond) * Math.min(60, 2 + Math.abs(beyond) / 4);
+    sweep();
+  }
+
+  function endArea() {
+    if (!area) return;
+    area = null;
+    frame = null;
+    press = null;
+  }
+
   // --- Dragging ---
   function down(event: PointerEvent) {
-    const row = rowAt(event.clientX, event.clientY);
-    if (event.button !== 0) return;
+    const { clientX: x, clientY: y } = event;
+    // The scroll bar belongs to the browser.
+    if (event.button !== 0 || x >= list.getBoundingClientRect().left + list.clientWidth) return;
+    const row = rowAt(x, y);
+    const adds = event.ctrlKey || event.shiftKey;
+    press = { x, y, area: !grabs(row, x), kept: adds ? pane.selected : new Set() };
     if (row < 0) {
-      if (event.target === list && event.offsetX < list.clientWidth) pane.selected = new Set();
-      return;
+      if (!adds) pane.selected = new Set();
+    } else if (adds || !pane.selected.has(pane.rows[row])) {
+      // Pressing a selected row keeps the selection, so that several items can be dragged.
+      select(row, event);
     }
-    // Pressing a selected row keeps the selection, so that several items can be dragged.
-    if (!pane.selected.has(pane.rows[row]) || event.ctrlKey || event.shiftKey) select(row, event);
-    press = { x: event.clientX, y: event.clientY };
     list.setPointerCapture(event.pointerId);
   }
 
   function endPress() {
+    endArea();
     press = null;
     drag.end();
   }
@@ -236,6 +311,15 @@
   function moved(event: PointerEvent) {
     if (!press) return;
     const { clientX: x, clientY: y } = event;
+    if (press.area) {
+      pointer = { x, y };
+      if (!area) {
+        if (Math.hypot(x - press.x, y - press.y) < 5) return;
+        const box = list.getBoundingClientRect();
+        area = { x: press.x - box.left, y: press.y - box.top + list.scrollTop, first: -1, last: -1 };
+      }
+      return sweep();
+    }
     if (!drag.source) {
       // The top of the computer holds shortcuts, not files.
       if (!store.online || !pane.selected.size || !pane.path || Math.hypot(x - press.x, y - press.y) < 5) return;
@@ -253,6 +337,7 @@
 
   function released(event: PointerEvent) {
     if (!press) return;
+    if (area) return endArea();
     press = null;
     if (drag.source) return drag.drop();
     const row = rowAt(event.clientX, event.clientY);
@@ -288,7 +373,7 @@
 
 <section
   class={{ off: !local && !store.online, over: drag.target?.pane === pane && drag.target.row < 0 && !drag.target.crumb, local }}
-  aria-label={local ? "Bilgisayardaki dosyalar" : "Sunucudaki dosyalar"} bind:this={section}
+  aria-label={local ? "Files on this computer" : "Files on the server"} bind:this={section}
 >
   <div class="head">
     {#each COLUMNS as [column, label] (column)}
@@ -298,19 +383,20 @@
     {/each}
   </div>
   <div
-    class="list" bind:this={list} tabindex="0" role="listbox" aria-label="Dosyalar" aria-multiselectable="true"
+    class="list" bind:this={list} tabindex="0" role="listbox" aria-label="Files" aria-multiselectable="true"
     aria-activedescendant={pane.rows.length ? `${prefix}-${cursor}` : undefined}
     onscroll={scrolled} onkeydown={key} onpointerdown={down} onpointermove={moved} onpointerup={released}
     onpointercancel={endPress} oncontextmenu={openMenu} ondblclick={(e) => enter(rowAt(e.clientX, e.clientY))}
   >
     <div style:height="{pane.rows.length * ROW}px"></div>
+    {#if frame}<div class="area" style:left="{frame.left}px" style:top="{frame.top}px" style:width="{frame.width}px" style:height="{frame.height}px"></div>{/if}
   </div>
   {#if !pane.rows.length && !pane.loading}
     <p class="empty">
-      {#if pane.error}Klasör açılamadı: {pane.error}.
-      {:else if pane.query}Bu klasörde "{pane.query}" ile eşleşen dosya yok.
-      {:else if local}Bu klasör boş.
-      {:else}Bu klasör boş. Dosya yüklemek için buraya sürükle.{/if}
+      {#if pane.error}The folder could not be opened: {pane.error}.
+      {:else if pane.query}Nothing in this folder matches "{pane.query}".
+      {:else if local}This folder is empty.
+      {:else}This folder is empty. Drag files here to upload them.{/if}
     </p>
   {/if}
 </section>
@@ -318,15 +404,15 @@
   <Menu x={menu.x} y={menu.y} onclose={() => (menu = null)}>
     {#if menu.onRow}
       <button role="menuitem" class="h" disabled={!store.online || !menu.to} onclick={transfer}>
-        {local ? "Yükle" : "İndir"}<span>{menu.to}</span>
+        {local ? "Upload" : "Download"}<span>{menu.to}</span>
       </button>
     {/if}
     {#if !local}
       {#if menu.onRow}
-        <button role="menuitem" class="h" disabled={!store.online || pane.selected.size !== 1} onclick={() => run((t) => store.askRename(t))}>Yeniden adlandır<span>F2</span></button>
-        <button role="menuitem" class="h danger" disabled={!store.online} onclick={() => run((t) => store.askRemove(t))}>Sil…<span>Delete</span></button>
+        <button role="menuitem" class="h" disabled={!store.online || pane.selected.size !== 1} onclick={() => run((t) => store.askRename(t))}>Rename<span>F2</span></button>
+        <button role="menuitem" class="h danger" disabled={!store.online} onclick={() => run((t) => store.askRemove(t))}>Delete…<span>Delete</span></button>
       {/if}
-      <button role="menuitem" class="h" disabled={!store.online || !!pane.error} onclick={() => run((t) => store.askFolder(t))}>Yeni klasör<span>Ctrl+Shift+N</span></button>
+      <button role="menuitem" class="h" disabled={!store.online || !!pane.error} onclick={() => run((t) => store.askFolder(t))}>New folder<span>Ctrl+Shift+N</span></button>
     {/if}
   </Menu>
 {/if}
@@ -380,6 +466,7 @@
   }
   .list :global(i.dir) { background-image: url("/folder.svg"); }
   .list :global(i.link) { background-image: url("/link.svg"); }
+  .area { position: absolute; z-index: 1; border: 1px solid rgba(255, 255, 255, 0.55); background: rgba(255, 255, 255, 0.1); pointer-events: none; }
   .empty {
     position: absolute; inset: 80px 24px auto; margin: 0; text-align: center; color: #b3b5bd; pointer-events: none;
     overflow-wrap: anywhere;

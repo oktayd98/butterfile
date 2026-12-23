@@ -17,31 +17,31 @@
 
 {#if question}
   {const name = $derived(store.name(question.server))}
-  <Modal width={520} label="Sunucuya ilk bağlantı" onclose={() => store.answer(question, false)}>
-    <h2>{name} sunucusuna ilk bağlantın</h2>
-    <p>Doğru sunucuya bağlandığından emin olmak için aşağıdaki parmak izini, sunucu yöneticinin verdiği değerle karşılaştır.</p>
+  <Modal width={520} label="First connection to the server" onclose={() => store.answer(question, false)}>
+    <h2>First connection to {name}</h2>
+    <p>To be sure this is the right server, compare the fingerprint below with the one from your server administrator.</p>
     <div class="top"><span>{question.host}:{question.port}, {question.algorithm}</span>
-      <button class="h copy" onclick={() => copy(question.fingerprint)}>{copied ? "Kopyalandı" : "Kopyala"}</button></div>
+      <button class="h copy" onclick={() => copy(question.fingerprint)}>{copied ? "Copied" : "Copy"}</button></div>
     <code>{question.fingerprint}</code>
-    <p class="after">Onaylarsan bu anahtar kaydedilir ve bir daha sorulmaz.</p>
+    <p class="after">If you approve, this key is saved and you are not asked again.</p>
     <div class="acts">
-      <button class="secondary" onclick={() => store.answer(question, false)}>Vazgeç</button>
-      <button class="primary" onclick={() => store.answer(question, true)}>Güven ve bağlan</button>
+      <button class="secondary" onclick={() => store.answer(question, false)}>Cancel</button>
+      <button class="primary" onclick={() => store.answer(question, true)}>Trust and connect</button>
     </div>
   </Modal>
 {:else if changed}
-  <Modal width={520} label="Sunucu anahtarı değişti" onclose={() => (store.changedKey = null)}>
-    <h2 class="warn"><Warning size={24} />{changed.server.name} sunucusunun kimliği değişmiş</h2>
-    <p>Bağlantı durduruldu. Sunucu yeniden kurulmuş olabilir; ama biri araya girip bağlantını dinlemeye çalışıyor da olabilir.</p>
-    <div class="top">Kayıtlı anahtar</div>
+  <Modal width={520} label="The server key has changed" onclose={() => (store.changedKey = null)}>
+    <h2 class="warn"><Warning size={24} />The identity of {changed.server.name} has changed</h2>
+    <p>The connection was stopped. The server may have been reinstalled, but someone may also be trying to intercept your connection.</p>
+    <div class="top">Saved key</div>
     <code>{changed.expected}</code>
-    <div class="top later">Sunucunun şimdi gönderdiği anahtar</div>
+    <div class="top later">Key the server sent now</div>
     <code class="new">{changed.presented}</code>
-    <label><input type="checkbox" bind:checked={sure} />Değişikliği sunucu yöneticisiyle doğruladım</label>
+    <label><input type="checkbox" bind:checked={sure} />I verified the change with the server administrator</label>
     <div class="acts">
-      <button class="secondary" disabled={!sure} onclick={() => store.trustChanged()}>Yeni anahtarı kaydet ve bağlan</button>
+      <button class="secondary" disabled={!sure} onclick={() => store.trustChanged()}>Save the new key and connect</button>
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="primary" autofocus onclick={() => (store.changedKey = null)}>Bağlanma</button>
+      <button class="primary" autofocus onclick={() => (store.changedKey = null)}>Do not connect</button>
     </div>
   </Modal>
 {/if}

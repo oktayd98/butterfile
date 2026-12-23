@@ -1,12 +1,16 @@
-const dates = new Intl.DateTimeFormat("tr-TR", {
+// Year first, so that day and month cannot be mixed up.
+const dates = new Intl.DateTimeFormat("sv-SE", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
 /** What this computer is called in the UI. */
-export const COMPUTER = navigator.userAgent.includes("Mac") ? "Bu Mac" : "Bilgisayarım";
-const numbers = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
+export const COMPUTER = navigator.userAgent.includes("Mac") ? "This Mac" : "My computer";
+const numbers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 export const date = (seconds: number) => (seconds ? dates.format(seconds * 1000) : "");
 export const count = (n: number) => numbers.format(n);
+/** "1 item", "2,000 items" */
+export const items = (n: number, what = "item") => `${count(n)} ${what}${n === 1 ? "" : "s"}`;
+export const time = (at: Date) => at.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
 
 export function size(bytes: number): string {
   for (const unit of ["B", "KB", "MB", "GB"]) {

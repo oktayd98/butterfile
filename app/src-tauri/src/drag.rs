@@ -93,6 +93,6 @@ pub async fn start_drag(
     {
         let _ = (handle, app, server, from);
         let _ = items.iter().map(|i| (&i.name, i.is_dir, i.size, i.modified)).count();
-        Err(Failure::new("failed", "bu platformda dışarı sürükleme henüz yok"))
+        Err(Failure::new("failed", "dragging out of the app is not available on this system yet"))
     }
 }

@@ -6,7 +6,8 @@ Butterfile is an SFTP file manager and terminal for Windows and macOS. The name 
 
 - Talk to the user in Turkish.
 - Everything in the repository is in English: commit messages, branch and tag names, pull requests, file names, code, comments and documents.
-- The only exceptions are the app's on-screen text, which is Turkish, and test data that checks Turkish letters.
+- The app itself is English only: every on-screen text, error message and the installer (decided by the user on December 23, 2026). Text that comes from the operating system must not appear in another language either.
+- The only exception is test data that checks Turkish letters.
 
 ## Technology
 

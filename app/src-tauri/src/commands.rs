@@ -19,8 +19,22 @@ use tokio::sync::oneshot;
 use crate::session::{Answer, App, Failure, Session};
 
 #[tauri::command]
-pub fn load_settings(app: State<'_, App>) -> Answer<Vec<Group>> {
-    Ok(app.store()?.get().groups)
+pub fn load_settings(app: State<'_, App>) -> Answer<Servers> {
+    Ok(Servers::from(&app.store()?.get()))
+}
+
+/// The server list as the UI shows it.
+#[derive(Serialize)]
+pub struct Servers {
+    groups: Vec<Group>,
+    /// Servers that are in no group.
+    ungrouped: Vec<Server>,
+}
+
+impl From<&Settings> for Servers {
+    fn from(settings: &Settings) -> Self {
+        Self { groups: settings.groups.clone(), ungrouped: settings.servers.clone() }
+    }
 }
 
 #[derive(Deserialize)]
@@ -35,6 +49,7 @@ pub struct ServerForm {
     login: Login,
     /// When left empty while editing, the saved password is kept.
     secret: Option<String>,
+    /// Neither this nor `new_group`: the server is in no group.
     group: Option<String>,
     new_group: Option<NewGroup>,
 }
@@ -48,7 +63,8 @@ pub struct NewGroup {
 #[derive(Serialize)]
 pub struct Saved {
     id: String,
-    groups: Vec<Group>,
+    #[serde(flatten)]
+    servers: Servers,
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, Error> + Send + 'static) -> Answer<T> {
@@ -78,61 +94,60 @@ pub async fn save_server(app: State<'_, App>, form: ServerForm) -> Answer<Saved>
             user: form.user,
             login: form.login,
         };
-        let groups = store.update(|settings| {
-            place(settings, server, form.group.as_deref(), form.new_group)?;
-            Ok(settings.groups.clone())
+        let servers = store.update(|settings| {
+            let group = form.new_group.map(|new| {
+                let id = new_id();
+                let (name, color) = (new.name, new.color);
+                settings.groups.push(Group { id: id.clone(), name, color, open: true, servers: Vec::new() });
+                id
+            });
+            settings.put_server(server, group.or(form.group).as_deref())?;
+            Ok(Servers::from(&*settings))
         })?;
-        Ok(Saved { id, groups })
+        Ok(Saved { id, servers })
     })
     .await
 }
 
-fn place(settings: &mut Settings, server: Server, group: Option<&str>, new: Option<NewGroup>) -> Result<(), Error> {
-    let target = match new {
-        Some(new) => {
-            let id = new_id();
-            settings.groups.push(Group {
-                id: id.clone(),
-                name: new.name,
-                color: new.color,
-                open: true,
-                servers: Vec::new(),
-            });
-            id
-        }
-        None => group.unwrap_or_default().to_owned(),
-    };
-    let missing = || Error::Settings("grup bulunamadı".into());
-    let to = settings.groups.iter().position(|g| g.id == target).ok_or_else(missing)?;
-    for (at, group) in settings.groups.iter_mut().enumerate() {
-        if let Some(old) = group.servers.iter().position(|s| s.id == server.id) {
-            if at == to {
-                group.servers[old] = server;
-                return Ok(());
-            }
-            group.servers.remove(old);
-            break;
-        }
-    }
-    settings.groups[to].open = true;
-    settings.groups[to].servers.push(server);
-    Ok(())
-}
-
-/// Deletes the server and its password in the vault; a group left empty goes too.
+/// Deletes the server and its password in the vault.
 #[tauri::command]
-pub async fn delete_server(app: State<'_, App>, id: String) -> Answer<Vec<Group>> {
+pub async fn delete_server(app: State<'_, App>, id: String) -> Answer<Servers> {
     app.sessions.lock().unwrap().remove(&id);
     let store = app.store()?.clone();
     let vault = app.vault.clone();
     blocking(move || {
         vault.delete(&id)?;
         store.update(|settings| {
-            for group in &mut settings.groups {
-                group.servers.retain(|s| s.id != id);
-            }
-            settings.groups.retain(|g| !g.servers.is_empty());
-            Ok(settings.groups.clone())
+            settings.remove_server(&id);
+            Ok(Servers::from(&*settings))
+        })
+    })
+    .await
+}
+
+/// Puts a server in a group, or takes it out of its group.
+#[tauri::command]
+pub async fn move_server(app: State<'_, App>, id: String, group: Option<String>) -> Answer<Servers> {
+    let store = app.store()?.clone();
+    blocking(move || {
+        store.update(|settings| {
+            let server = settings.server(&id).cloned();
+            let server = server.ok_or_else(|| Error::Settings("server not found".into()))?;
+            settings.put_server(server, group.as_deref())?;
+            Ok(Servers::from(&*settings))
+        })
+    })
+    .await
+}
+
+/// The servers in the group are kept.
+#[tauri::command]
+pub async fn delete_group(app: State<'_, App>, id: String) -> Answer<Servers> {
+    let store = app.store()?.clone();
+    blocking(move || {
+        store.update(|settings| {
+            settings.remove_group(&id);
+            Ok(Servers::from(&*settings))
         })
     })
     .await
@@ -196,7 +211,7 @@ pub async fn trust_changed_key(app: State<'_, App>, server: String, fingerprint:
     let store = app.store()?.clone();
     blocking(move || match store.get().server(&server) {
         Some(server) => store.trust(&server.host, server.port, &fingerprint),
-        None => Err(Error::Settings("sunucu bulunamadı".into())),
+        None => Err(Error::Settings("server not found".into())),
     })
     .await
 }
@@ -216,13 +231,13 @@ pub async fn connect(handle: AppHandle, app: State<'_, App>, server: String) -> 
     }
     let store = app.store()?.clone();
     let saved =
-        store.get().server(&server).cloned().ok_or_else(|| Failure::new("settings", "sunucu bulunamadı"))?;
+        store.get().server(&server).cloned().ok_or_else(|| Failure::new("settings", "server not found"))?;
     let vault = app.vault.clone();
     let id = server.clone();
     let secret = blocking(move || vault.get(&id)).await?;
     let auth = match &saved.login {
         Login::Password => Auth::Password(
-            secret.ok_or_else(|| Failure::new("auth", "bu sunucu için kayıtlı parola yok"))?,
+            secret.ok_or_else(|| Failure::new("auth", "no password is saved for this server"))?,
         ),
         Login::Key { path } => Auth::KeyFile { path: expand_home(&handle, path), passphrase: secret },
     };

@@ -1,4 +1,5 @@
 import { api, DIR, failure } from "./api";
+import { items } from "./format";
 import { store, type Pane, type Tab } from "./state.svelte";
 
 /** A file list on screen that can take a drop. */
@@ -13,7 +14,7 @@ class Drag {
   incoming = $state(false);
   ghost = $state.raw<{ text: string; x: number; y: number } | null>(null);
   target = $state.raw<Target | null>(null);
-  hint = $derived(this.target?.pane.local ? "Buraya indir" : this.incoming || this.source?.local ? "Buraya yükle" : "Buraya taşı");
+  hint = $derived(this.target?.pane.local ? "Download here" : this.incoming || this.source?.local ? "Upload here" : "Move here");
 
   #surfaces = new Set<Surface>();
 
@@ -30,7 +31,7 @@ class Drag {
   over(x: number, y: number) {
     const { selected, data } = this.source!;
     const [first] = selected;
-    this.ghost = { text: selected.size > 1 ? `${selected.size} öğe` : data.names[first], x: x + 12, y: y + 8 };
+    this.ghost = { text: selected.size > 1 ? items(selected.size) : data.names[first], x: x + 12, y: y + 8 };
     this.#aim(x, y);
   }
 
@@ -93,14 +94,14 @@ class Drag {
   /** Hands the selected items over to the operating system's drag. */
   async leave(tab: Tab) {
     const { data } = tab;
-    const items = Array.from(tab.selected, (i) => ({
+    const dragged = Array.from(tab.selected, (i) => ({
       name: data.names[i], is_dir: data.kinds[i] === DIR, size: data.sizes[i], modified: data.modified[i],
     }));
     this.end();
     try {
-      await api.startDrag(tab.server, tab.path, items);
+      await api.startDrag(tab.server, tab.path, dragged);
     } catch (error) {
-      store.say(`Sürüklenemedi: ${failure(error).message}.`);
+      store.say(`Could not drag: ${failure(error).message}.`);
     }
   }
 }

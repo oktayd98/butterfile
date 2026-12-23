@@ -265,7 +265,7 @@ impl Transfers {
 }
 
 fn several(count: usize) -> String {
-    format!("{count} öğe")
+    format!("{count} items")
 }
 
 impl Inner {
@@ -348,8 +348,8 @@ async fn run(inner: &Inner, job: &Job, sftp: &Sftp) -> std::result::Result<(), S
     });
     if !overwrite && !conflicts.is_empty() {
         return Err(Stop::Conflict(match conflicts.as_slice() {
-            [one] => format!("\"{one}\" hedefte zaten var"),
-            many => format!("{} dosya hedefte zaten var", many.len()),
+            [one] => format!("\"{one}\" already exists there"),
+            many => format!("{} files already exist there", many.len()),
         }));
     }
 

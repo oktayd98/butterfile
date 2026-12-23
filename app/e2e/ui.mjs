@@ -8,10 +8,10 @@ import { resolve } from "node:path";
 import { drive, wait } from "./app.mjs";
 const root = resolve(process.argv[2]), out = resolve(process.argv[3]);
 await drive(root, out, {}, async ({ c, shot, until, has, click, mouse, type, enter, invoke, rows, ok }) => {
-  await has("Açık bağlantı yok"); await shot("1-start");
+  await has("No open connection"); await shot("1-start");
   await click(".server", "web-01");
-  await has("ilk bağlantın"); await shot("2-host-key");
-  await click("dialog button", "Güven ve bağlan");
+  await has("First connection to"); await shot("2-host-key");
+  await click("dialog button", "Trust and connect");
   await has("SFTP"); await has("big-10000"); 
   await until(`document.querySelector(".xterm-rows")?.innerText.includes("demo@server")`, "terminal prompt");
   ok(true, "connection, list and terminal");
@@ -21,9 +21,9 @@ await drive(root, out, {}, async ({ c, shot, until, has, click, mouse, type, ent
   await click(".xterm-screen"); await type("echo hello dünya"); await enter();
   await until(`document.querySelector(".xterm-rows").innerText.split("hello dünya").length === 3`, "terminal echo");
   await shot("3-main");
-  await click(".head button", "Boyut"); await click(".head button", "Boyut");
+  await click(".head button", "Size"); await click(".head button", "Size");
   ok((await rows())[1] === "backup-200mb.bin", "sort by size: " + (await rows()));
-  await click(".head button", "Ad");
+  await click(".head button", "Name");
   await c.evaluate(`document.getElementById("search").focus()`); await type("GÜNLÜĞÜ");
   await until(`document.querySelectorAll(".row[role=option]:not([hidden])").length === 1`, "filter"); ok(true, "search");
   await c.evaluate(`(()=>{const i=document.getElementById("search"); i.value=""; i.dispatchEvent(new Event("input",{bubbles:true}))})()`);
@@ -33,14 +33,14 @@ await drive(root, out, {}, async ({ c, shot, until, has, click, mouse, type, ent
   const a = await box("index.html"), b = await box("assets");
   await mouse("mousePressed", a.x, a.y, { clickCount: 1 }); for (let i = 1; i <= 6; i++) await mouse("mouseMoved", a.x + 3*i, a.y + (b.y - a.y) * i / 6);
   await wait(60); await shot("4-drag"); await mouse("mouseReleased", b.x, b.y, { buttons: 0 });
-  await has("klasörüne taşındı"); ok(!(await rows()).includes("index.html"), "move");
-  await click(".toast button", "Geri al"); await has("geri alındı"); await until(`document.body.innerText.includes("index.html")`); ok(true, "undo");
+  await has("Moved "); ok(!(await rows()).includes("index.html"), "move");
+  await click(".toast button", "Undo"); await has("was undone"); await until(`document.body.innerText.includes("index.html")`); ok(true, "undo");
   // upload
   const dir = tmpdir() + "/bf-upload"; mkdirSync(dir, { recursive: true });
   writeFileSync(dir + "/index.html", "new"); writeFileSync(dir + "/big ü.bin", Buffer.alloc(80 << 20));
   await invoke("upload", { server: "demo-1", paths: [dir + "/index.html", dir + "/big ü.bin"], to: "/site" });
-  await click(".tabs button", "Aktarımlar"); await has("hedefte zaten var"); await shot("5-conflict");
-  await click(".acts button", "Üzerine yaz"); await has("2 dosya yüklendi"); await has("big ü.bin"); ok(true, "upload and overwrite approval"); await shot("6-transfers");
+  await click(".tabs button", "Transfers"); await has("already exists there"); await shot("5-conflict");
+  await click(".acts button", "Overwrite"); await has("2 files uploaded"); await has("big ü.bin"); ok(true, "upload and overwrite approval"); await shot("6-transfers");
   rmSync(dir, { recursive: true });
   // UI during fast terminal output
   await click(".tabs button", "Terminal"); await click(".xterm-screen"); await type("seq 200000"); 
@@ -49,12 +49,12 @@ await drive(root, out, {}, async ({ c, shot, until, has, click, mouse, type, ent
   console.log("     200,000 lines:", await c.evaluate(`(cancelAnimationFrame(raf),{ms:Math.round(performance.now()-t0),longestFrame:Math.round(Math.max(...gaps))})`));
   // second server, large folder
   await click(".server", "staging"); await wait(300);
-  if (await c.evaluate(`!!document.querySelector("dialog[open]")`)) await click("dialog button", "Güven ve bağlan");
+  if (await c.evaluate(`!!document.querySelector("dialog[open]")`)) await click("dialog button", "Trust and connect");
   await until(`document.querySelectorAll(".tab").length===2`); await has("big-50000");
-  const t0 = Date.now(); await click(".row", "big-50000", 2); await has("50.000 öğe"); console.log("     opening 50,000 files ≤", Date.now() - t0, "ms");
+  const t0 = Date.now(); await click(".row", "big-50000", 2); await has("50,000 items"); console.log("     opening 50,000 files ≤", Date.now() - t0, "ms");
   await c.evaluate(`document.querySelector(".list").scrollTop=750000`); await wait(150); await shot("7-big");
-  const s0 = Date.now(); await click(".head button", "Değiştirilme"); await c.evaluate("1"); console.log("     sorting 50,000 rows ≤", Date.now() - s0, "ms");
-  await click("[aria-label='Sunucu ekle']"); await wait(150); await shot("8-add"); await click("dialog .cancel");
+  const s0 = Date.now(); await click(".head button", "Modified"); await c.evaluate("1"); console.log("     sorting 50,000 rows ≤", Date.now() - s0, "ms");
+  await click("[aria-label='Add server']"); await wait(150); await shot("8-add"); await click("dialog .cancel");
   await c.evaluate(`document.querySelectorAll(".tab .close")[0].click()`); await wait(200);
   ok(await c.evaluate(`document.querySelectorAll(".tab").length===1`), "close tab");
 });

@@ -49,7 +49,7 @@ export function arrange(data: Listing, query: string, key: SortKey, descending: 
 }
 
 function ownerRanks(data: Listing): number[] {
-  const order = data.owners.map((_, i) => i).sort((a, b) => data.owners[a].localeCompare(data.owners[b], "tr"));
+  const order = data.owners.map((_, i) => i).sort((a, b) => data.owners[a].localeCompare(data.owners[b], "en"));
   const rank: number[] = [];
   order.forEach((id, at) => (rank[id] = at));
   return data.owner_ids.map((id) => rank[id]);

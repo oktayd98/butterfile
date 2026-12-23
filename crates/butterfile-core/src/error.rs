@@ -4,38 +4,55 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("kimlik doğrulama reddedildi")]
+    #[error("the server refused the login")]
     AuthRejected,
-    #[error("sunucu anahtarı onaylanmadı")]
+    #[error("the server key was not approved")]
     HostKeyRejected,
-    #[error("sunucu anahtarı değişmiş (beklenen {expected}, gelen {presented}); bağlantı durduruldu")]
+    #[error("the server key has changed (expected {expected}, got {presented}); the connection was stopped")]
     HostKeyChanged { expected: String, presented: String },
-    #[error("hedefte aynı adlı dosya var: {0}")]
+    #[error("already exists: {0}")]
     AlreadyExists(String),
-    #[error("bulunamadı: {0}")]
+    #[error("not found: {0}")]
     NotFound(String),
-    #[error("normal bir dosya değil: {0}")]
+    #[error("not a regular file: {0}")]
     NotAFile(String),
-    #[error("geçersiz ad: {0}")]
+    #[error("invalid name: {0}")]
     InvalidName(String),
-    #[error("izin yok: {0}")]
+    #[error("no permission: {0}")]
     PermissionDenied(String),
-    #[error("özel anahtar okunamadı: {0}")]
+    #[error("the private key could not be read: {0}")]
     Key(#[from] russh::keys::Error),
-    #[error("SSH: {0}")]
+    #[error("SSH: {}", ssh_text(.0))]
     Ssh(russh::Error),
     #[error("SFTP: {0}")]
     Sftp(russh_sftp::client::error::Error),
-    #[error("dosya: {0}")]
+    #[error("{}", io_text(.0))]
     Io(#[from] std::io::Error),
-    #[error("sunucu {0} saniye içinde yanıt vermedi")]
+    #[error("the server did not answer within {0} seconds")]
     Timeout(u64),
-    #[error("sunucu bu hesaba terminal açmıyor")]
+    #[error("the server does not open a terminal for this account")]
     TerminalDenied,
-    #[error("ayar dosyası: {0}")]
+    #[error("settings file: {0}")]
     Settings(String),
-    #[error("parola kasası: {0}")]
+    #[error("password vault: {0}")]
     Vault(String),
+}
+
+/// The operating system words its errors in its own language; the app is in English.
+pub(crate) fn io_text(error: &std::io::Error) -> String {
+    match error.raw_os_error() {
+        // Windows: no such host.
+        Some(11001 | 11004) => "the server address was not found".into(),
+        Some(code) => format!("{} (error {code})", error.kind()),
+        None => error.to_string(),
+    }
+}
+
+fn ssh_text(error: &russh::Error) -> String {
+    match error {
+        russh::Error::IO(error) => io_text(error),
+        other => other.to_string(),
+    }
 }
 
 impl From<russh::Error> for Error {

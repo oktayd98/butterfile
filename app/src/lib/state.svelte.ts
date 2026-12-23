@@ -1,11 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
 import {
   api, failure, DIR,
-  type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type Places, type Server,
+  type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type Places, type Server, type Servers,
   type ServerForm, type Transfer,
 } from "./api";
 import { colorOf } from "./colors";
-import { count, join, last, parent } from "./format";
+import { count, items, join, last, parent, time } from "./format";
 import { arrange, type SortKey } from "./view";
 
 const EMPTY: Listing = { parent: null, names: [], kinds: [], sizes: [], modified: [], modes: [], owners: [], owner_ids: [] };
@@ -14,7 +14,9 @@ const RETRY_DELAYS = [1000, 3000, 8000];
 
 /** Fingerprints are shown in their own dialog; the banner states only the reason. */
 const reason = (failed: Failure) =>
-  failed.code === "hostKeyChanged" ? "sunucunun kimliği değişmiş" : failed.message;
+  failed.code === "hostKeyChanged" ? "the identity of the server has changed" : failed.message;
+
+export const COMPUTER_WIDTH = 310;
 
 let nextTab = 1;
 
@@ -105,7 +107,7 @@ export class Computer extends Pane {
   async readPlaces() {
     const places = (this.places = await api.places());
     const named: [string, string | null][] = [
-      ["Masaüstü", places.desktop], ["Belgeler", places.documents], ["İndirilenler", places.downloads], ["Ev klasörü", places.home],
+      ["Desktop", places.desktop], ["Documents", places.documents], ["Downloads", places.downloads], ["Home", places.home],
     ];
     this.#top = [
       ...named.flatMap(([name, path]) => (path ? [{ name, path }] : [])),
@@ -160,6 +162,8 @@ export interface DragOut { id: number; server: string; name: string; done: numbe
 
 class Store {
   groups = $state.raw<Group[]>([]);
+  /** Servers that are in no group. */
+  ungrouped = $state.raw<Server[]>([]);
   /** Why the settings file could not be read. */
   broken = $state<string | null>(null);
   ready = $state(false);
@@ -170,6 +174,7 @@ class Store {
   /** The panel with the files of this computer. */
   computer = new Computer();
   computerShown = $state(false);
+  computerWidth = $state(Number(localStorage.getItem("computerWidth")) || COMPUTER_WIDTH);
   view = $state<"terminal" | "transfers">("terminal");
   transfers = $state.raw<Transfer[]>([]);
   dragOuts = $state.raw<DragOut[]>([]);
@@ -185,8 +190,13 @@ class Store {
   questions = $state.raw<HostKeyQuestion[]>([]);
   changedKey = $state.raw<{ server: Server; expected: string; presented: string } | null>(null);
 
-  servers = $derived(new Map(this.groups.flatMap((g) => g.servers.map((s) => [s.id, { server: s, group: g }]))));
-  color = $derived(this.tab ? colorOf(this.servers.get(this.tab.server)?.group.color ?? "gray") : null);
+  servers = $derived(
+    new Map<string, { server: Server; group: Group | null }>([
+      ...this.groups.flatMap((group) => group.servers.map((server) => [server.id, { server, group }] as const)),
+      ...this.ungrouped.map((server) => [server.id, { server, group: null }] as const),
+    ]),
+  );
+  color = $derived(this.tab ? colorOf(this.servers.get(this.tab.server)?.group?.color ?? "gray") : null);
   link = $derived(this.tab ? this.links[this.tab.server] : undefined);
   online = $derived(this.link?.state === "on");
   active = $derived(
@@ -205,7 +215,7 @@ class Store {
       listen<DragProgress>("drag-out", ({ payload }) => this.#dragged(payload)),
     ]);
     try {
-      this.groups = await api.loadSettings();
+      this.#show(await api.loadSettings());
     } catch (error) {
       this.broken = failure(error).message;
     }
@@ -258,8 +268,8 @@ class Store {
       this.changedKey = { server: saved, expected: failed.expected!, presented: failed.presented! };
       return;
     }
-    const edit = { label: "Düzenle", run: () => (this.dialog = { server: saved }) };
-    this.say(`${saved.name} sunucusuna bağlanılamadı: ${failed.message}.`, [edit], 15000);
+    const edit = { label: "Edit", run: () => (this.dialog = { server: saved }) };
+    this.say(`Could not connect to ${saved.name}: ${failed.message}.`, [edit], 15000);
   }
 
   /** A server picked from the list: switches to its open tab, or connects and opens one. */
@@ -302,7 +312,7 @@ class Store {
       delete this.links[server];
       return;
     }
-    const since = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    const since = time(new Date());
     this.links[server] = { state: "retrying", attempt: 1, message: "", since };
     void this.#recover(server, since);
   }
@@ -402,30 +412,30 @@ class Store {
       const { names: moved, failure: failed, conflicts, blocked } = await api.move(server, from, names, to, overwrite);
       const [taken] = blocked.length || undo ? blocked : conflicts;
       if (taken) {
-        const why = blocked.length ? "Klasörler birleştirilmez ve üzerlerine yazılmaz." : "Taşıma geri alınmadı.";
-        return this.say(`Taşınamadı: ${last(to)} klasöründe "${taken}" zaten var. ${why}`);
+        const why = blocked.length ? "Folders are not merged or overwritten." : "The move was not undone.";
+        return this.say(`Could not move: "${taken}" already exists in ${last(to)}. ${why}`);
       }
       if (conflicts.length) {
         this.replacing = { server, from, names, to, conflicts };
         return;
       }
       this.#reload(server, from, to);
-      const what = moved.length === 1 ? `"${moved[0]}"` : `${count(moved.length)} öğe`;
-      const back = { label: "Geri al", run: () => void this.move(server, to, moved, from, { undo: false }) };
+      const what = moved.length === 1 ? `"${moved[0]}"` : items(moved.length);
+      const back = { label: "Undo", run: () => void this.move(server, to, moved, from, { undo: false }) };
       // Moving back would not bring back the overwritten files.
       if (overwrite.length) undo = false;
       if (failed) {
         const stopped = names[moved.length];
-        const why = failed.code === "exists" ? `"${stopped}" hedefte zaten var` : failed.message;
-        const before = moved.length ? `${what} taşındı, sonra durdu: ` : "Taşınamadı: ";
+        const why = failed.code === "exists" ? `"${stopped}" already exists there` : failed.message;
+        const before = moved.length ? `Moved ${what}, then stopped: ` : "Could not move: ";
         this.say(`${before}${why}.`, undo && moved.length ? [back] : []);
       } else if (undo || overwrite.length) {
-        this.say(`${what} ${last(to)} klasörüne taşındı.`, undo ? [back] : []);
+        this.say(`Moved ${what} to ${last(to)}.`, undo ? [back] : []);
       } else {
-        this.say("Taşıma geri alındı.");
+        this.say("The move was undone.");
       }
     } catch (error) {
-      this.say(`Taşınamadı: ${failure(error).message}.`);
+      this.say(`Could not move: ${failure(error).message}.`);
     }
   }
 
@@ -470,11 +480,11 @@ class Store {
         gone = done;
         onProgress(done, total);
       });
-      if (!finished) this.say(`Silme durduruldu. O ana kadar ${count(gone)} öğe silindi.`);
-      else this.say(names.length === 1 ? `"${names[0]}" silindi.` : `${count(names.length)} öğe silindi.`);
+      if (!finished) this.say(`Stopped. ${items(gone)} deleted before that.`);
+      else this.say(names.length === 1 ? `Deleted "${names[0]}".` : `Deleted ${items(names.length)}.`);
     } catch (error) {
-      const before = gone ? ` O ana kadar ${count(gone)} öğe silindi.` : "";
-      this.say(`Silinemedi: ${failure(error).message}.${before}`, [], 15000);
+      const before = gone ? ` ${items(gone)} deleted before that.` : "";
+      this.say(`Could not delete: ${failure(error).message}.${before}`, [], 15000);
     }
     this.removing = null;
     this.#reload(tab.server, path);
@@ -489,7 +499,7 @@ class Store {
     else this.computer.open().catch((error) => this.computer.fail(failure(error).message));
   }
 
-  /** Where "İndir" puts files: the folder open in the computer panel, else the downloads folder. */
+  /** Where "Download" puts files: the folder open in the computer panel, else the downloads folder. */
   async downloadFolder(): Promise<string | null> {
     if (this.computerShown && this.computer.path) return this.computer.path;
     if (!this.computer.places) await this.computer.readPlaces();
@@ -509,7 +519,7 @@ class Store {
   }
 
   async upload(tab: Tab, paths: string[], to: string) {
-    if (paths.length) await this.#transfer(() => api.upload(tab.server, paths, to), "Yüklenemedi");
+    if (paths.length) await this.#transfer(() => api.upload(tab.server, paths, to), "Could not upload");
   }
 
   /** Without `to`, files go to `downloadFolder()`. */
@@ -518,16 +528,16 @@ class Store {
     if (!names.length) return;
     await this.#transfer(async () => {
       const folder = to ?? (await this.downloadFolder());
-      if (!folder) throw "indirilecek klasör bulunamadı";
+      if (!folder) throw "there is no folder to download to";
       await api.download(tab.server, from, names, folder);
-    }, "İndirilemedi");
+    }, "Could not download");
   }
 
   async retry(transfer: Transfer) {
     try {
       await api.retry(transfer.id, transfer.state === "conflict");
     } catch (error) {
-      this.say(`Yeniden denenemedi: ${failure(error).message}.`);
+      this.say(`Could not try again: ${failure(error).message}.`);
     }
   }
 
@@ -576,9 +586,14 @@ class Store {
 
   // --- Saved servers ---
 
+  #show(servers: Servers) {
+    this.groups = servers.groups;
+    this.ungrouped = servers.ungrouped;
+  }
+
   async save(form: ServerForm, connect: boolean) {
     const saved = await api.saveServer(form);
-    this.groups = saved.groups;
+    this.#show(saved);
     this.dialog = null;
     if (!connect) return;
     // An edited server must not stay connected with its old details.
@@ -592,10 +607,27 @@ class Store {
   async removeServer(server: Server) {
     for (const tab of this.tabs.filter((t) => t.server === server.id)) this.closeTab(tab);
     try {
-      this.groups = await api.deleteServer(server.id);
+      this.#show(await api.deleteServer(server.id));
       this.dialog = null;
     } catch (error) {
-      this.say(`Silinemedi: ${failure(error).message}.`);
+      this.say(`Could not delete: ${failure(error).message}.`);
+    }
+  }
+
+  /** `group`: null takes the server out of its group. */
+  async moveServer(server: string, group: string | null) {
+    try {
+      this.#show(await api.moveServer(server, group));
+    } catch (error) {
+      this.say(`Could not move the server: ${failure(error).message}.`);
+    }
+  }
+
+  async removeGroup(group: Group) {
+    try {
+      this.#show(await api.deleteGroup(group.id));
+    } catch (error) {
+      this.say(`Could not delete the group: ${failure(error).message}.`);
     }
   }
 

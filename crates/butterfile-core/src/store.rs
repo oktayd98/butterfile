@@ -8,7 +8,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, HostKey, HostKeyPolicy, Result};
+use crate::{Error, HostKey, HostKeyPolicy, Result, error::io_text};
 
 /// How to log in. The password itself is not here but in [`crate::Vault`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,13 +50,49 @@ pub struct KnownHost {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// A group may be empty.
     pub groups: Vec<Group>,
+    /// Servers that are in no group.
+    pub servers: Vec<Server>,
     pub known_hosts: Vec<KnownHost>,
 }
 
 impl Settings {
     pub fn server(&self, id: &str) -> Option<&Server> {
-        self.groups.iter().flat_map(|g| &g.servers).find(|s| s.id == id)
+        self.groups.iter().flat_map(|g| &g.servers).chain(&self.servers).find(|s| s.id == id)
+    }
+
+    fn list(&mut self, group: Option<&str>) -> Result<&mut Vec<Server>> {
+        let Some(id) = group else { return Ok(&mut self.servers) };
+        let found = self.groups.iter_mut().find(|g| g.id == id);
+        found.map(|g| &mut g.servers).ok_or_else(|| Error::Settings("group not found".into()))
+    }
+
+    /// Adds or updates a server in `group` (`None`: no group), taking it out of any other place.
+    pub fn put_server(&mut self, server: Server, group: Option<&str>) -> Result<()> {
+        if let Some(old) = self.list(group)?.iter_mut().find(|s| s.id == server.id) {
+            *old = server;
+            return Ok(());
+        }
+        self.remove_server(&server.id);
+        self.list(group)?.push(server);
+        // Show where it went.
+        self.groups.iter_mut().filter(|g| Some(g.id.as_str()) == group).for_each(|g| g.open = true);
+        Ok(())
+    }
+
+    /// A group left empty stays.
+    pub fn remove_server(&mut self, id: &str) {
+        self.servers.retain(|s| s.id != id);
+        self.groups.iter_mut().for_each(|g| g.servers.retain(|s| s.id != id));
+    }
+
+    /// The servers of the group are kept, without a group.
+    pub fn remove_group(&mut self, id: &str) {
+        if let Some(at) = self.groups.iter().position(|g| g.id == id) {
+            let group = self.groups.remove(at);
+            self.servers.extend(group.servers);
+        }
     }
 
     fn trust(&mut self, host: &str, port: u16, fingerprint: &str) {
@@ -82,9 +118,9 @@ impl Store {
         let path = path.into();
         let settings = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|e| Error::Settings(format!("{} okunamadı: {e}", path.display())))?,
+                .map_err(|e| Error::Settings(format!("{} could not be read: {e}", path.display())))?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
-            Err(e) => return Err(Error::Settings(format!("{} açılamadı: {e}", path.display()))),
+            Err(e) => return Err(Error::Settings(format!("{} could not be opened: {}", path.display(), io_text(&e)))),
         };
         Ok(Self { path: Some(path), settings: Mutex::new(settings) })
     }
@@ -104,7 +140,7 @@ impl Store {
         let result = change(&mut next)?;
         if next != *settings {
             if let Some(path) = &self.path {
-                write(path, &next).map_err(|e| Error::Settings(format!("yazılamadı: {e}")))?;
+                write(path, &next).map_err(|e| Error::Settings(format!("could not be written: {}", io_text(&e))))?;
             }
             *settings = next;
         }

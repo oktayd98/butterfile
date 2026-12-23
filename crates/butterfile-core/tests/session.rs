@@ -7,7 +7,7 @@ use std::{
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, Direction, EntryKind, Error, Group, Login, Secret, Server, Sftp, Store, StoredHostKeys,
+    Auth, ConnectOptions, Connection, Direction, EntryKind, Error, Group, Login, Secret, Server, Settings, Sftp, Store, StoredHostKeys,
     TerminalOutput, Transfer, TransferState, Transfers, Vault, list_local, local_roots,
 };
 use butterfile_test_server::{Files, Options, TestServer, USER, generated, random_host_key};
@@ -165,6 +165,40 @@ fn settings_hold_no_password_and_a_broken_file_is_not_overwritten() {
     std::fs::write(&path, "{ broken").unwrap();
     assert!(matches!(Store::open(&path), Err(Error::Settings(_))));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ broken");
+}
+
+#[test]
+fn servers_move_between_groups_and_groups_may_be_empty() {
+    let server = |id: &str| Server {
+        id: id.into(),
+        name: id.into(),
+        host: "example.com".into(),
+        port: 22,
+        user: "deploy".into(),
+        login: Login::Password,
+    };
+    // Written by a version that had no servers without a group.
+    let mut settings: Settings = serde_json::from_str(
+        r#"{"groups":[{"id":"g1","name":"A","color":"red","open":false,"servers":[]}],"knownHosts":[]}"#,
+    )
+    .unwrap();
+    settings.put_server(server("s1"), None).unwrap();
+    settings.put_server(server("s2"), None).unwrap();
+    settings.put_server(server("s1"), Some("g1")).unwrap();
+    assert_eq!((settings.servers.len(), settings.groups[0].servers.len()), (1, 1));
+    assert!(settings.groups[0].open);
+    assert!(settings.server("s1").is_some() && settings.server("s2").is_some());
+
+    // An unknown group changes nothing.
+    assert!(settings.put_server(server("s1"), Some("missing")).is_err());
+    assert_eq!(settings.groups[0].servers.len(), 1);
+
+    settings.put_server(server("s1"), None).unwrap();
+    assert!(settings.groups[0].servers.is_empty());
+    settings.put_server(server("s1"), Some("g1")).unwrap();
+    settings.remove_group("g1");
+    assert!(settings.groups.is_empty());
+    assert_eq!(settings.servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["s2", "s1"]);
 }
 
 /// Writes to and deletes from the real operating system vault; run by hand.

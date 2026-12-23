@@ -38,6 +38,8 @@ fn main() {
             commands::load_settings,
             commands::save_server,
             commands::delete_server,
+            commands::move_server,
+            commands::delete_group,
             commands::set_group_open,
             commands::connect,
             commands::disconnect,

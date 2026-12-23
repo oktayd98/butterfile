@@ -2,7 +2,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount } from "svelte";
   import { drag } from "./lib/drag.svelte";
-  import { count, size } from "./lib/format";
+  import { count, items, size } from "./lib/format";
   import { DIR, store } from "./lib/state.svelte";
   import BottomPanel from "./ui/BottomPanel.svelte";
   import ComputerPane from "./ui/ComputerPane.svelte";
@@ -35,7 +35,7 @@
     if (!tab?.selected.size) return "";
     let total = 0;
     for (const i of tab.selected) if (tab.data.kinds[i] !== DIR) total += tab.data.sizes[i];
-    return `${count(tab.selected.size)} seçili${total ? `, ${size(total)}` : ""}`;
+    return `${count(tab.selected.size)} selected${total ? `, ${size(total)}` : ""}`;
   });
 
   function shortcut(event: KeyboardEvent) {
@@ -69,7 +69,7 @@
     <div class="toast" role="status">
       <output>{store.toast.text}</output>
       {#each store.toast.actions as action (action.label)}<button onclick={() => { store.toast = null; action.run(); }}>{action.label}</button>{/each}
-      <button onclick={() => (store.toast = null)}>Kapat</button>
+      <button onclick={() => (store.toast = null)}>Close</button>
     </div>
   {/if}
 {/snippet}
@@ -85,31 +85,31 @@
           <div class="lost" role="status">
             <Warning size={20} />
             <div>
-              <strong>{store.name(tab.server)} bağlantısı koptu</strong><br />
+              <strong>Connection to {store.name(tab.server)} lost</strong><br />
               <span>
-                {#if link.state === "retrying"}Yeniden bağlanılıyor, deneme {link.attempt}/3.
-                {:else if link.state === "connecting"}Bağlanılıyor…
-                {:else}{link.message ? `Bağlanılamadı: ${link.message}.` : "Bağlanılamadı."}{/if}
-                {#if link.since}Liste, saat {link.since}’deki son hâli gösteriyor.{/if}
+                {#if link.state === "retrying"}Reconnecting, attempt {link.attempt} of 3.
+                {:else if link.state === "connecting"}Connecting…
+                {:else}{link.message ? `Could not connect: ${link.message}.` : "Could not connect."}{/if}
+                {#if link.since}The list shows how it was at {link.since}.{/if}
               </span>
             </div>
-            {#if link.state === "off"}<button class="primary" onclick={() => store.reconnect(tab.server)}>Yeniden bağlan</button>{/if}
+            {#if link.state === "off"}<button class="primary" onclick={() => store.reconnect(tab.server)}>Reconnect</button>{/if}
           </div>
         {/if}
         <div class="files">
           {#if store.computerShown}<ComputerPane />{/if}
           <FileList pane={tab} />
-          {#if tab.loading}<div class="loading" role="progressbar" aria-label="Klasör okunuyor"></div>{/if}
+          {#if tab.loading}<div class="loading" role="progressbar" aria-label="Reading the folder"></div>{/if}
           {@render toast()}
         </div>
       {:else if store.broken}
-        <section class="start"><Warning size={48} /><h1>Ayarlar okunamadı</h1><p>{store.broken}</p></section>
+        <section class="start"><Warning size={48} /><h1>The settings could not be read</h1><p>{store.broken}</p></section>
       {:else if store.ready}
         <section class="start">
           <Logo size={132} />
-          <h1>{store.groups.length ? "Açık bağlantı yok" : "İlk sunucunu ekle"}</h1>
-          <p>{store.groups.length ? "Soldaki listeden bir sunucu seç ya da yenisini ekle." : "Adresini ve kullanıcı adını yaz. Dosyaların ve terminalin burada açılır."}</p>
-          <button class="primary" onclick={() => (store.dialog = { server: null })}>Sunucu ekle</button>
+          <h1>{store.servers.size ? "No open connection" : "Add your first server"}</h1>
+          <p>{store.servers.size ? "Pick a server from the list on the left, or add a new one." : "Enter its address and user name. Your files and terminal open here."}</p>
+          <button class="primary" onclick={() => (store.dialog = { server: null })}>Add server</button>
         </section>
       {/if}
       {#if !tab}{@render toast()}{/if}
@@ -117,9 +117,9 @@
     </main>
   </div>
   <footer>
-    {#if tab}<span>{count(tab.rows.length)} öğe</span>{/if}<span>{picked}</span>
-    <button onclick={() => { store.view = "transfers"; store.panel = true; }}>{store.active ? `${store.active} aktarım sürüyor` : "Süren aktarım yok"}</button>
-    {#if tab}<span>{store.online ? "SFTP" : "Bağlı değil"}</span>{/if}
+    {#if tab}<span>{items(tab.rows.length)}</span>{/if}<span>{picked}</span>
+    <button onclick={() => { store.view = "transfers"; store.panel = true; }}>{store.active ? `${items(store.active, "transfer")} running` : "No transfers running"}</button>
+    {#if tab}<span>{store.online ? "SFTP" : "Not connected"}</span>{/if}
   </footer>
 </div>
 

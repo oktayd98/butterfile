@@ -20,14 +20,14 @@
   };
 </script>
 
-<section aria-label="Alt panel" style:height="{height}px" hidden={!store.panel || !store.tab}>
+<section aria-label="Bottom panel" style:height="{height}px" hidden={!store.panel || !store.tab}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="grip" onpointerdown={(e) => { from = { y: e.clientY, height }; e.currentTarget.setPointerCapture(e.pointerId); }}
     onpointermove={resize} onpointerup={() => (from = null)} onpointercancel={() => (from = null)}></div>
   <div class="tabs">
     <button class={{ on: store.view === "terminal" }} onclick={() => (store.view = "terminal")}>Terminal</button>
-    <button class={{ on: store.view === "transfers" }} onclick={() => (store.view = "transfers")}>Aktarımlar{store.active ? ` (${store.active})` : ""}</button>
-    <button class="h close" onclick={() => (store.panel = false)} aria-label="Paneli kapat"><Icon name="close" size={14} /></button>
+    <button class={{ on: store.view === "transfers" }} onclick={() => (store.view = "transfers")}>Transfers{store.active ? ` (${store.active})` : ""}</button>
+    <button class="h close" onclick={() => (store.panel = false)} aria-label="Close panel"><Icon name="close" size={14} /></button>
   </div>
   <div class="body">
     {#each store.tabs.filter((t) => opened.has(t.id)) as tab (tab.id)}

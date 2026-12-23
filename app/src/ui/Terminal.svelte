@@ -43,7 +43,7 @@
         if (bytes.length) return term.write(bytes, () => drawn(bytes.length));
         id = null;
         ended = true;
-        term.write("\r\n\x1b[90mTerminal kapandı.\x1b[0m\r\n");
+        term.write("\r\n\x1b[90mThe terminal was closed.\x1b[0m\r\n");
       });
       id = mine;
       if (destroyed) return void api.closeTerminal(mine);
@@ -52,7 +52,7 @@
     } catch (error) {
       ended = true;
       const failed = failure(error);
-      const text = failed.code === "noTerminal" ? "Bu hesap yalnızca dosya aktarımına izin veriyor, terminal açılamıyor." : `Terminal açılamadı: ${failed.message}`;
+      const text = failed.code === "noTerminal" ? "This account only allows file transfers, so a terminal cannot be opened." : `Could not open a terminal: ${failed.message}`;
       if (!destroyed) term.write(`\x1b[33m${text}\x1b[0m\r\n`);
     } finally {
       opening = false;
@@ -109,7 +109,7 @@
 </script>
 
 <div class="box" bind:this={box} hidden={!visible}></div>
-{#if visible && ended && online}<button class="secondary again" onclick={open}>Yeni terminal aç</button>{/if}
+{#if visible && ended && online}<button class="secondary again" onclick={open}>Open a new terminal</button>{/if}
 
 <style>
   .box { position: absolute; inset: 4px 4px 6px 18px; }

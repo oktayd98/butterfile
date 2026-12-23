@@ -283,7 +283,7 @@ fn descriptor(item: &Item) -> Result<FILEDESCRIPTORW> {
     if wide.len() >= name.len() {
         // The format is limited to 259 characters. A truncated name could overwrite another file,
         // so refuse explicitly.
-        return Err(Error::new(STG_E_INVALIDFUNCTION, format!("yol çok uzun: {}", item.relative)));
+        return Err(Error::new(STG_E_INVALIDFUNCTION, format!("the path is too long: {}", item.relative)));
     }
     name[..wide.len()].copy_from_slice(&wide);
 

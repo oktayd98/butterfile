@@ -23,27 +23,27 @@
 </script>
 
 <div class="bar">
-  <button class="h tool" onclick={() => tab && store.step(tab, -1)} disabled={!store.online || !tab?.at} aria-label="Geri" title="Geri (Alt+Sol)"><Icon name="back" /></button>
-  <button class="h tool" onclick={() => tab && store.step(tab, 1)} disabled={!store.online || !tab || tab.at >= tab.history.length - 1} aria-label="İleri" title="İleri (Alt+Sağ)"><Icon name="forward" /></button>
-  <button class="h tool" onclick={() => tab && store.load(tab, true)} disabled={!store.online} aria-label="Yenile" title="Yenile (F5)"><Icon name="reload" /></button>
+  <button class="h tool" onclick={() => tab && store.step(tab, -1)} disabled={!store.online || !tab?.at} aria-label="Back" title="Back (Alt+Left)"><Icon name="back" /></button>
+  <button class="h tool" onclick={() => tab && store.step(tab, 1)} disabled={!store.online || !tab || tab.at >= tab.history.length - 1} aria-label="Forward" title="Forward (Alt+Right)"><Icon name="forward" /></button>
+  <button class="h tool" onclick={() => tab && store.load(tab, true)} disabled={!store.online} aria-label="Refresh" title="Refresh (F5)"><Icon name="reload" /></button>
   <div class="path" bind:this={path}>
     {#if tab}
-      <span class="group">{saved?.group.name}</span>
+      {#if saved?.group}<span class="group">{saved.group.name}</span>{/if}
       {#each crumbs as crumb, i (crumb.path)}
         {#if i}<Icon name="chevron" size={12} />{/if}
         <button class={["o", { here: i === crumbs.length - 1, target: drag.target?.crumb && drag.target.path === crumb.path }]} data-crumb={crumb.path} onclick={() => store.go(tab, crumb.path)}>{crumb.name}</button>
       {/each}
-    {:else}<span class="none">Bağlı değil</span>{/if}
+    {:else}<span class="none">Not connected</span>{/if}
   </div>
   <label class={{ disabled: !tab }}>
     <Icon name="search" size={14} />
     {#if tab}
-      <input id="search" aria-label="Bu klasörde ara" placeholder="Bu klasörde ara" title="Ara (Ctrl+F)" bind:value={tab.query}
+      <input id="search" aria-label="Search this folder" placeholder="Search this folder" title="Search (Ctrl+F)" bind:value={tab.query}
         oninput={() => (tab.scrollTop = 0)} onkeydown={(e) => e.key === "Escape" && (tab.query = "")} />
-    {:else}<input aria-label="Bu klasörde ara" placeholder="Bu klasörde ara" disabled />{/if}
+    {:else}<input aria-label="Search this folder" placeholder="Search this folder" disabled />{/if}
   </label>
-  <button class={["h panel", { on: store.computerShown && tab }]} onclick={() => store.toggleComputer()} disabled={!tab} aria-pressed={store.computerShown} title="Bilgisayardaki dosyalar (Ctrl+B)"><Icon name="computer" />{COMPUTER}</button>
-  <button class={["h panel", { on: store.panel && tab }]} onclick={() => (store.panel = !store.panel)} disabled={!tab} aria-pressed={store.panel} title="Alt panel (Ctrl+J)"><Icon name="terminal" />Terminal</button>
+  <button class={["h panel", { on: store.computerShown && tab }]} onclick={() => store.toggleComputer()} disabled={!tab} aria-pressed={store.computerShown} title="Files on this computer (Ctrl+B)"><Icon name="computer" />{COMPUTER}</button>
+  <button class={["h panel", { on: store.panel && tab }]} onclick={() => (store.panel = !store.panel)} disabled={!tab} aria-pressed={store.panel} title="Bottom panel (Ctrl+J)"><Icon name="terminal" />Terminal</button>
 </div>
 
 <style>

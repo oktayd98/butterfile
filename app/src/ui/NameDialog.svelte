@@ -5,7 +5,7 @@
   import Modal from "./Modal.svelte";
 
   let { old, isDir }: { old: string | null; isDir: boolean } = $props();
-  const title = $derived(old === null ? "Yeni klasör" : "Yeniden adlandır");
+  const title = $derived(old === null ? "New folder" : "Rename");
   let name = $state(untrack(() => old ?? ""));
   let error = $state("");
   let saving = $state(false);
@@ -23,7 +23,7 @@
     const wanted = old === null ? name.trim() : name;
     if (saving || !wanted.trim()) return;
     if (wanted.includes("/") || wanted === "." || wanted === "..") {
-      error = 'Ad "/" içeremez, "." veya ".." olamaz.';
+      error = 'A name cannot contain "/" or be "." or "..".';
       return;
     }
     saving = true;
@@ -32,7 +32,7 @@
       await store.applyName(wanted);
     } catch (e) {
       const failed = failure(e);
-      error = failed.code === "exists" ? `Bu klasörde "${wanted}" zaten var.` : `Olmadı: ${failed.message}.`;
+      error = failed.code === "exists" ? `"${wanted}" already exists in this folder.` : `That did not work: ${failed.message}.`;
       saving = false;
       input.focus();
     }
@@ -42,11 +42,11 @@
 <Modal width={420} label={title} onclose={() => !saving && (store.naming = null)}>
   <form onsubmit={save}>
     <h2>{title}</h2>
-    <input bind:this={input} bind:value={name} aria-label={isDir ? "Klasör adı" : "Dosya adı"} spellcheck="false" autocomplete="off" />
+    <input bind:this={input} bind:value={name} aria-label={isDir ? "Folder name" : "File name"} spellcheck="false" autocomplete="off" />
     {#if error}<output>{error}</output>{/if}
     <div class="acts">
-      <button type="button" class="secondary" disabled={saving} onclick={() => (store.naming = null)}>Vazgeç</button>
-      <button type="submit" class="primary" disabled={saving || !name.trim()}>{old === null ? "Oluştur" : "Yeniden adlandır"}</button>
+      <button type="button" class="secondary" disabled={saving} onclick={() => (store.naming = null)}>Cancel</button>
+      <button type="submit" class="primary" disabled={saving || !name.trim()}>{old === null ? "Create" : "Rename"}</button>
     </div>
   </form>
 </Modal>

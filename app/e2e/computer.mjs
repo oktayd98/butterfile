@@ -1,4 +1,4 @@
-// The panel with the files of this computer: browsing, uploading and downloading by dragging, "İndir".
+// The panel with the files of this computer: browsing, uploading and downloading by dragging, "Download".
 // First: cargo tauri build --no-bundle --features demo-server
 // Usage (from the repository root): node app/e2e/computer.mjs . <screenshot folder>
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -26,40 +26,40 @@ await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, h
   };
   const menu = async (selector, name) => { const p = await box(selector, name); for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, ...p, button: "right", clickCount: 1 }); };
 
-  await click(".server", "web-01"); await click("dialog button", "Güven ve bağlan"); await has("big-10000");
+  await click(".server", "web-01"); await click("dialog button", "Trust and connect"); await has("big-10000");
   await click(S, "site", 2); await shows(false, "index.html");
-  await menu(S, "index.html"); await until(`document.querySelector(".menu")?.innerText.includes("İndirilenler")`, "destination in the menu"); await click(".path");
-  await click(".bar button", "Bilgisayarım"); await shows(true, "not2.txt");
+  await menu(S, "index.html"); await until(`document.querySelector(".menu")?.innerText.includes("Downloads")`, "destination in the menu"); await click(".path");
+  await click(".bar button", "My computer"); await shows(true, "not2.txt");
   ok((await names(true)).join() === "Downloads,Fotoğraflar,many,not2.txt,not10.txt", "folders first, numeric order: " + (await names(true)));
-  await has("Masaüstü"); await shot("14-computer");
+  await has("Desktop"); await shot("14-computer");
 
   await click(L, "many", 2); await shows(true, "0.txt");
   ok(await c.evaluate(`document.querySelectorAll(".local .row").length < 100`), "3,000 files, only visible rows are drawn");
   await click(".where .up"); await shows(true, "not2.txt"); ok(true, "up");
-  await click(".where button", "Bilgisayarım"); await shows(true, "C:\\"); await shows(true, "İndirilenler"); await shot("15-top");
-  await click(L, "Masaüstü", 2); await shows(true, "not2.txt"); ok(true, "well-known folders and drives");
+  await click(".where button", "My computer"); await shows(true, "C:\\"); await shows(true, "Downloads"); await shot("15-top");
+  await click(L, "Desktop", 2); await shows(true, "not2.txt"); ok(true, "well-known folders and drives");
 
   await drag(await box(L, "not2.txt"), await box(AREA), "16-upload"); await shows(false, "not2.txt"); ok(true, "drag to the server uploads");
-  await drag(await box(L, "Fotoğraflar"), await box(S, "assets")); await has("Yüklendi");
+  await drag(await box(L, "Fotoğraflar"), await box(S, "assets")); await has("Uploaded");
   await click(S, "assets", 2); await shows(false, "Fotoğraflar"); ok(true, "drop on a folder uploads into it");
   await click(".path button", "site"); await shows(false, "index.html");
 
   await drag(await box(S, "assets"), await box(".local .list"), "17-download"); await shows(true, "assets");
-  await until(`document.querySelector(".all").innerText.includes("dosya indirildi")`, "folder downloaded");
+  await until(`document.querySelector(".all").innerText.includes("files downloaded")`, "folder downloaded");
   ok(statSync(dir + "/assets/icons/logo.png").size === 48213 && existsSync(dir + "/assets/Fotoğraflar/a.jpg"), "drag to the computer downloads a folder");
-  await drag(await box(S, "index.html"), await box(L, "Downloads")); await until(`document.querySelector(".all").innerText.includes("İndirildi")`, "downloaded");
+  await drag(await box(S, "index.html"), await box(L, "Downloads")); await until(`document.querySelector(".all").innerText.includes("Downloaded")`, "downloaded");
   ok(readFileSync(dir + "/Downloads/index.html", "utf8").includes("Butterfile"), "drop on a folder downloads into it");
 
   writeFileSync(dir + "/index.html", "mine");
-  await menu(S, "index.html"); await has("İndir"); await shot("18-menu"); await click(".menu button", "İndir"); await has("hedefte zaten var");
+  await menu(S, "index.html"); await has("Download"); await shot("18-menu"); await click(".menu button", "Download"); await has("already exists there");
   ok(readFileSync(dir + "/index.html", "utf8") === "mine", "existing file kept until confirmed");
-  await click(".acts button", "Üzerine yaz"); await until(`!document.body.innerText.includes("hedefte zaten var")`, "overwritten"); await wait(200);
+  await click(".acts button", "Overwrite"); await until(`!document.body.innerText.includes("already exists there")`, "overwritten"); await wait(200);
   ok(readFileSync(dir + "/index.html", "utf8").includes("Butterfile"), "overwritten after confirming");
-  await click(".bar button", "Bilgisayarım"); await until(`!document.querySelector(".local")`, "panel closed");
-  await menu(S, "backup-5mb.bin"); await has("İndirilenler"); await click(".menu button", "İndir");
+  await click(".bar button", "My computer"); await until(`!document.querySelector(".local")`, "panel closed");
+  await menu(S, "backup-5mb.bin"); await has("Downloads"); await click(".menu button", "Download");
   for (let i = 0; i < 100 && !existsSync(dir + "/Downloads/backup-5mb.bin"); i++) await wait(50);
-  ok(statSync(dir + "/Downloads/backup-5mb.bin").size === 5 << 20, "with the panel closed, İndir uses the downloads folder");
-  await click(".bar button", "Bilgisayarım"); await shows(true, "many"); await click(L, "not10.txt"); await menu(L, "not10.txt"); await click(".menu button", "Yükle"); await shows(false, "not10.txt"); ok(true, "Yükle in the menu");
+  ok(statSync(dir + "/Downloads/backup-5mb.bin").size === 5 << 20, "with the panel closed, Download uses the downloads folder");
+  await click(".bar button", "My computer"); await shows(true, "many"); await click(L, "not10.txt"); await menu(L, "not10.txt"); await click(".menu button", "Upload"); await shows(false, "not10.txt"); ok(true, "Upload in the menu");
 
   // files coming in from another app, through the events Tauri sends for them
   writeFileSync(dir + "/many/from-explorer.txt", "x");
@@ -67,13 +67,13 @@ await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, h
   const paths = [dir + "/many/from-explorer.txt"];
   await incoming("drag-enter", await box(L, "many"), { paths }); await wait(50);
   ok(await c.evaluate(`!document.querySelector(".over, .row.target")`), "files from another app cannot go to the computer panel");
-  await incoming("drag-over", await box(S, "assets")); await until(`document.querySelector(".row.target")?.innerText.includes("Buraya yükle")`, "drop hint"); await shot("21-incoming");
+  await incoming("drag-over", await box(S, "assets")); await until(`document.querySelector(".row.target")?.innerText.includes("Upload here")`, "drop hint"); await shot("21-incoming");
   await incoming("drag-over", await box(AREA)); await until(`!!document.querySelector("section.over:not(.local)")`, "drop area");
   await incoming("drag-drop", await box(AREA), { paths }); await shows(false, "from-explorer.txt"); ok(true, "files from another app are uploaded");
 
   // cancel a large download
-  await menu(S, "backup-200mb.bin"); await click(".menu button", "İndir"); await click(".acts button", "Duraklat"); await has("Duraklatıldı"); await shot("19-paused");
-  await click(".acts button", "İptal"); await has("İptal edildi"); await wait(200);
+  await menu(S, "backup-200mb.bin"); await click(".menu button", "Download"); await click(".acts button", "Pause"); await has("Paused"); await shot("19-paused");
+  await click(".acts button", "Cancel"); await has("Cancelled"); await wait(200);
   ok(!readdirSync(dir).some((n) => n.startsWith("backup-200mb")), "cancelling leaves nothing behind");
 
   await c.send("Emulation.setDeviceMetricsOverride", { width: 820, height: 620, deviceScaleFactor: 1, mobile: false }); await wait(300); await shot("20-narrow");

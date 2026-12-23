@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, type Transfer } from "../lib/api";
-  import { count, last, size } from "../lib/format";
+  import { COMPUTER, items, last, size } from "../lib/format";
   import { store, type DragOut } from "../lib/state.svelte";
 
   // Speed is computed from the difference between updates and smoothed.
@@ -22,31 +22,31 @@
 
   function running(key: string, done: number, total: number): string {
     const rate = speed(key, done);
-    if (!rate) return "Sürüyor";
+    if (!rate) return "Running";
     const left = Math.ceil((total - done) / rate);
-    return `${size(rate)}/sn, ${left < 90 ? `${left} sn` : `${Math.ceil(left / 60)} dk`} kaldı`;
+    return `${size(rate)}/s, ${left < 90 ? `${left} s` : `${Math.ceil(left / 60)} min`} left`;
   }
 
   function note(t: Transfer): string {
     switch (t.state) {
-      case "waiting": return "Sırada";
+      case "waiting": return "Waiting";
       case "running": return running(`y${t.id}`, t.done, t.total);
-      case "paused": return "Duraklatıldı";
-      case "cancelled": return "İptal edildi";
+      case "paused": return "Paused";
+      case "cancelled": return "Cancelled";
       case "done": {
         const down = t.direction === "download";
-        if (t.filesTotal > 1) return `${count(t.filesTotal)} dosya ${down ? "indirildi" : "yüklendi"}`;
-        return down ? "İndirildi" : "Yüklendi";
+        if (t.filesTotal > 1) return `${items(t.filesTotal, "file")} ${down ? "downloaded" : "uploaded"}`;
+        return down ? "Downloaded" : "Uploaded";
       }
-      default: return t.message ?? "Başarısız";
+      default: return t.message ?? "Failed";
     }
   }
   const way = (t: Transfer) =>
-    t.direction === "download" ? `${store.name(t.server)} → ${store.computer.title(t.to)}` : `Bilgisayar → ${store.name(t.server)}, ${last(t.to)}`;
+    t.direction === "download" ? `${store.name(t.server)} → ${store.computer.title(t.to)}` : `${COMPUTER} → ${store.name(t.server)}, ${last(t.to)}`;
   const dragNote = (d: DragOut) =>
     d.state === "running" ? running(`s${d.id}`, d.done, d.total)
-    : d.state === "failed" ? (d.message ?? "Başarısız")
-    : d.state === "done" ? "Kopyalandı" : "İptal edildi";
+    : d.state === "failed" ? (d.message ?? "Failed")
+    : d.state === "done" ? "Copied" : "Cancelled";
   const percent = (done: number, total: number, finished: boolean) =>
     finished ? 100 : total ? Math.min(100, Math.floor((done / total) * 100)) : 0;
 </script>
@@ -55,31 +55,31 @@
   <span class="cut" title={name}>{name}</span>
   <span class="cut dim" title={way}>{way}</span>
   <span class="track"><span class={state} style:width="{pct}%"></span></span>
-  <span class="pct">%{pct}</span>
+  <span class="pct">{pct}%</span>
   <span class="cut dim" title={text}>{text}</span>
 {/snippet}
 
 <div class="all">
   {#each store.dragOuts as d (d.id)}
     <div class="row">
-      {@render row(d.name, `${store.name(d.server)} → Bilgisayar`, percent(d.done, d.total, d.state === "done"), d.state, dragNote(d))}
-      <span class="acts">{#if d.state !== "running"}<button class="h" onclick={() => store.forgetDrag(d.id)}>Kaldır</button>{/if}</span>
+      {@render row(d.name, `${store.name(d.server)} → ${COMPUTER}`, percent(d.done, d.total, d.state === "done"), d.state, dragNote(d))}
+      <span class="acts">{#if d.state !== "running"}<button class="h" onclick={() => store.forgetDrag(d.id)}>Remove</button>{/if}</span>
     </div>
   {/each}
   {#each store.transfers as t (t.id)}
     <div class="row">
       {@render row(t.name, way(t), percent(t.done, t.total, t.state === "done"), t.state, note(t))}
       <span class="acts">
-        {#if t.state === "running"}<button class="h" onclick={() => api.steer(t.id, "pause")}>Duraklat</button>
-        {:else if t.state === "paused"}<button class="h" onclick={() => api.steer(t.id, "resume")}>Sürdür</button>
-        {:else if t.state === "conflict"}<button class="h" onclick={() => store.retry(t)}>Üzerine yaz</button>
-        {:else if t.state === "failed" || t.state === "cancelled"}<button class="h" onclick={() => store.retry(t)}>Yeniden dene</button>{/if}
-        {#if t.state === "running" || t.state === "paused" || t.state === "waiting"}<button class="h" onclick={() => api.steer(t.id, "cancel")}>İptal</button>
-        {:else}<button class="h" onclick={() => store.forget(t.id)}>Kaldır</button>{/if}
+        {#if t.state === "running"}<button class="h" onclick={() => api.steer(t.id, "pause")}>Pause</button>
+        {:else if t.state === "paused"}<button class="h" onclick={() => api.steer(t.id, "resume")}>Resume</button>
+        {:else if t.state === "conflict"}<button class="h" onclick={() => store.retry(t)}>Overwrite</button>
+        {:else if t.state === "failed" || t.state === "cancelled"}<button class="h" onclick={() => store.retry(t)}>Try again</button>{/if}
+        {#if t.state === "running" || t.state === "paused" || t.state === "waiting"}<button class="h" onclick={() => api.steer(t.id, "cancel")}>Cancel</button>
+        {:else}<button class="h" onclick={() => store.forget(t.id)}>Remove</button>{/if}
       </span>
     </div>
   {/each}
-  {#if !store.transfers.length && !store.dragOuts.length}<p>Aktarım yok. Yüklemek için dosyayı bilgisayarından listeye sürükle, indirmek için listede sağ tıkla.</p>{/if}
+  {#if !store.transfers.length && !store.dragOuts.length}<p>No transfers. To upload, drag files from your computer into the list. To download, right-click in the list.</p>{/if}
 </div>
 
 <style>
