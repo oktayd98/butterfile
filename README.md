@@ -1,0 +1,49 @@
+# Butterfile
+
+An SFTP file manager and terminal for Windows and macOS. The Windows version is in development; adding servers, browsing, moving and uploading files, and the terminal work. The app's on-screen text is Turkish.
+
+## Setting up a new computer
+
+1. Install Git, Rust and Node.js (on Windows: `winget install Git.Git`, `winget install Rustlang.Rustup` and `winget install OpenJS.NodeJS.LTS`).
+2. On Windows, install Visual Studio Build Tools with the "Desktop development with C++" option. Windows 11 comes with WebView2. On macOS, run `xcode-select --install` instead.
+3. Clone the repository into a folder with a short path, such as `C:\src\butterfile`. On long paths the Windows linker hits the 260-character limit.
+4. Install the Tauri command: `cargo install tauri-cli --version "^2" --locked`
+5. Download the UI packages: `npm install --prefix app`
+6. Run `cargo test` for the tests and `cargo tauri dev` to open the app. The first build takes a long time and uses a few GB.
+
+To try the app without a real server, start it with its built-in demo server. In this mode settings and passwords are kept in memory only:
+
+```powershell
+cargo tauri dev --features demo-server
+```
+
+Release build (`target/release/butterfile.exe`):
+
+```powershell
+cargo tauri build --no-bundle
+```
+
+Saved servers and approved host keys are in `%APPDATA%\app.butterfile\settings.json`; passwords are in Windows Credential Manager. The project has not been built or tried on macOS yet.
+
+## What is where
+
+- `CLAUDE.md`: project rules for Claude
+- `docs/product.md`: scope, screen layout and decisions
+- `docs/measurements.md`: memory and speed measurements
+- `crates/butterfile-core`: connection, SFTP, terminal, upload queue, settings and password vault. Does not depend on Tauri
+- `crates/butterfile-dragout`: dragging to Explorer
+- `crates/butterfile-test-server`: in-memory demo server; not part of the product
+- `app/src-tauri`: Tauri shell, `app/src`: Svelte UI
+- `app/e2e`: scripts that drive and measure the app in a real window
+
+The prototype, the first measurements and the design sources are in a separate repository: `oktayd98/butterfile-prototype`.
+
+## Open points (December 23, 2026)
+
+- All decisions in `docs/product.md` are approved. Decision 12 (macOS window) is not built yet.
+- Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
+- Work started with Svelte; the user has not explicitly approved it.
+- Not there yet: the second panel showing the computer's files, the "İndir" (download) command, creating folders, renaming, deleting, overwriting when moving within the server, and an installer.
+- A paused job keeps its place among the two jobs that run at the same time.
+- A real SSH server, login with a key and a slow connection have not been tried. Dragging to and from Explorer has not been tried with a real mouse in the new UI.
+- The trademark and the domain name have not been registered.

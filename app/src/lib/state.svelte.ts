@@ -1,0 +1,410 @@
+import { listen } from "@tauri-apps/api/event";
+import {
+  api, failure, DIR,
+  type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type Server,
+  type ServerForm, type Transfer,
+} from "./api";
+import { colorOf } from "./colors";
+import { count, last } from "./format";
+import { arrange, type SortKey } from "./view";
+
+const EMPTY: Listing = { names: [], kinds: [], sizes: [], modified: [], modes: [], owners: [], owner_ids: [] };
+/** Waits between retries after a lost connection. If all three fail, the user decides. */
+const RETRY_DELAYS = [1000, 3000, 8000];
+
+/** Fingerprints are shown in their own dialog; the banner states only the reason. */
+const reason = (failed: Failure) =>
+  failed.code === "hostKeyChanged" ? "sunucunun kimliği değişmiş" : failed.message;
+
+let nextTab = 1;
+
+export class Tab {
+  readonly id = nextTab++;
+  readonly server: string;
+  history = $state.raw<string[]>([]);
+  at = $state(0);
+  path = $derived(this.history[this.at] ?? "/");
+  data = $state.raw<Listing>(EMPTY);
+  loading = $state(false);
+  /** Why this folder could not be opened. */
+  error = $state<string | null>(null);
+  query = $state("");
+  sort = $state<SortKey>("name");
+  descending = $state(false);
+  rows = $derived(arrange(this.data, this.query, this.sort, this.descending));
+  /** Indexes of the selected rows in `data`. */
+  selected = $state.raw<ReadonlySet<number>>(new Set());
+  scrollTop = 0;
+  /** The latest requested read, so that a late old reply cannot replace a newer one. */
+  request = 0;
+
+  constructor(server: string) {
+    this.server = server;
+  }
+
+  selectedNames = () => this.rows.length ? Array.from(this.rows).filter((i) => this.selected.has(i)).map((i) => this.data.names[i]) : [];
+}
+
+export interface Toast { text: string; actions: { label: string; run: () => void }[] }
+export interface Link { state: "connecting" | "on" | "retrying" | "off"; attempt: number; message: string; since: string }
+export interface DragOut { id: number; server: string; name: string; done: number; total: number; state: "running" | "failed" | "done" | "cancelled"; message: string | null }
+
+class Store {
+  groups = $state.raw<Group[]>([]);
+  /** Why the settings file could not be read. */
+  broken = $state<string | null>(null);
+  ready = $state(false);
+  tabs = $state.raw<Tab[]>([]);
+  tab = $state.raw<Tab | null>(null);
+  links = $state<Record<string, Link>>({});
+  panel = $state(true);
+  view = $state<"terminal" | "transfers">("terminal");
+  transfers = $state.raw<Transfer[]>([]);
+  dragOuts = $state.raw<DragOut[]>([]);
+  toast = $state.raw<Toast | null>(null);
+  /** The open server dialog: the server being edited, or `null` for a new one. */
+  dialog = $state.raw<{ server: Server | null } | null>(null);
+  questions = $state.raw<HostKeyQuestion[]>([]);
+  changedKey = $state.raw<{ server: Server; expected: string; presented: string } | null>(null);
+
+  servers = $derived(new Map(this.groups.flatMap((g) => g.servers.map((s) => [s.id, { server: s, group: g }]))));
+  color = $derived(this.tab ? colorOf(this.servers.get(this.tab.server)?.group.color ?? "gray") : null);
+  link = $derived(this.tab ? this.links[this.tab.server] : undefined);
+  online = $derived(this.link?.state === "on");
+  active = $derived(
+    this.transfers.filter((t) => t.state === "running" || t.state === "waiting" || t.state === "paused").length +
+      this.dragOuts.filter((d) => d.state === "running").length,
+  );
+
+  #connecting = new Map<string, Promise<string>>();
+  #toastTimer = 0;
+
+  async start() {
+    await Promise.all([
+      listen<HostKeyQuestion>("host-key", ({ payload }) => (this.questions = [...this.questions, payload])),
+      listen<string>("disconnected", ({ payload }) => this.#lost(payload)),
+      listen<Transfer>("transfer", ({ payload }) => this.#transferred(payload)),
+      listen<DragProgress>("drag-out", ({ payload }) => this.#dragged(payload)),
+    ]);
+    try {
+      this.groups = await api.loadSettings();
+    } catch (error) {
+      this.broken = failure(error).message;
+    }
+    this.ready = true;
+  }
+
+  name = (server: string) => this.servers.get(server)?.server.name ?? "";
+
+  say(text: string, actions: Toast["actions"] = [], ms = 8000) {
+    clearTimeout(this.#toastTimer);
+    this.toast = { text, actions };
+    this.#toastTimer = window.setTimeout(() => (this.toast = null), ms);
+  }
+
+  // --- Connection ---
+
+  #connect(server: string): Promise<string> {
+    let running = this.#connecting.get(server);
+    if (!running) {
+      running = api.connect(server).finally(() => this.#connecting.delete(server));
+      this.#connecting.set(server, running);
+    }
+    return running;
+  }
+
+  /** Connects; on failure shows the reason to the user and returns `null`. */
+  async #open(server: string): Promise<string | null> {
+    const before = this.links[server];
+    if (before?.state !== "on") this.links[server] = { state: "connecting", attempt: 0, message: "", since: before?.since ?? "" };
+    try {
+      const home = await this.#connect(server);
+      this.links[server] = { state: "on", attempt: 0, message: "", since: "" };
+      return home;
+    } catch (error) {
+      const failed = failure(error);
+      if (this.tabs.some((t) => t.server === server)) {
+        this.links[server] = { state: "off", attempt: 0, message: reason(failed), since: before?.since ?? "" };
+      } else {
+        delete this.links[server];
+      }
+      this.#explain(server, failed);
+      return null;
+    }
+  }
+
+  #explain(server: string, failed: Failure) {
+    const saved = this.servers.get(server)?.server;
+    if (!saved || failed.code === "rejected") return;
+    if (failed.code === "hostKeyChanged") {
+      this.changedKey = { server: saved, expected: failed.expected!, presented: failed.presented! };
+      return;
+    }
+    const edit = { label: "Düzenle", run: () => (this.dialog = { server: saved }) };
+    this.say(`${saved.name} sunucusuna bağlanılamadı: ${failed.message}.`, [edit], 15000);
+  }
+
+  /** A server picked from the list: switches to its open tab, or connects and opens one. */
+  async openServer(server: string) {
+    const open = this.tabs.find((t) => t.server === server);
+    if (open) this.tab = open;
+    else await this.newTab(server);
+  }
+
+  async newTab(server: string) {
+    if (this.links[server]?.state === "connecting") return;
+    const home = await this.#open(server);
+    if (home === null) return;
+    const tab = new Tab(server);
+    tab.history = [home];
+    this.tabs = [...this.tabs, tab];
+    this.tab = tab;
+    await this.load(tab);
+  }
+
+  closeTab(tab: Tab) {
+    const at = this.tabs.indexOf(tab);
+    this.tabs = this.tabs.filter((t) => t !== tab);
+    if (this.tab === tab) this.tab = this.tabs[Math.min(at, this.tabs.length - 1)] ?? null;
+    if (!this.tabs.some((t) => t.server === tab.server) && !this.#busy(tab.server)) this.#drop(tab.server);
+  }
+
+  /** After the last tab closes, the connection stays open until running transfers finish. */
+  #busy = (server: string) =>
+    this.transfers.some((t) => t.server === server && ["running", "waiting", "paused"].includes(t.state)) ||
+    this.dragOuts.some((d) => d.server === server && d.state === "running");
+
+  #drop(server: string) {
+    delete this.links[server];
+    void api.disconnect(server);
+  }
+
+  #lost(server: string) {
+    if (!this.tabs.some((t) => t.server === server)) {
+      delete this.links[server];
+      return;
+    }
+    const since = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    this.links[server] = { state: "retrying", attempt: 1, message: "", since };
+    void this.#recover(server, since);
+  }
+
+  async #recover(server: string, since: string) {
+    const waiting = () => this.links[server]?.state === "retrying" && this.links[server].since === since;
+    for (let i = 0; i < RETRY_DELAYS.length; i++) {
+      this.links[server] = { state: "retrying", attempt: i + 1, message: "", since };
+      await new Promise((done) => setTimeout(done, RETRY_DELAYS[i]));
+      if (!waiting()) return;
+      try {
+        await this.#connect(server);
+        if (waiting()) this.#restored(server);
+        return;
+      } catch (error) {
+        if (!waiting()) return;
+        const failed = failure(error);
+        const final = ["auth", "key", "rejected", "hostKeyChanged", "settings", "vault"].includes(failed.code);
+        if (final || i === RETRY_DELAYS.length - 1) {
+          this.links[server] = { state: "off", attempt: i + 1, message: reason(failed), since };
+          if (final) this.#explain(server, failed);
+          return;
+        }
+      }
+    }
+  }
+
+  #restored(server: string) {
+    this.links[server] = { state: "on", attempt: 0, message: "", since: "" };
+    for (const tab of this.tabs) if (tab.server === server) void this.load(tab, true);
+  }
+
+  async reconnect(server: string) {
+    if ((await this.#open(server)) !== null) this.#restored(server);
+  }
+
+  async trustChanged() {
+    const changed = this.changedKey;
+    if (!changed) return;
+    this.changedKey = null;
+    try {
+      await api.trustChangedKey(changed.server.id, changed.presented);
+    } catch (error) {
+      return this.say(failure(error).message);
+    }
+    if (this.tabs.some((t) => t.server === changed.server.id)) await this.reconnect(changed.server.id);
+    else await this.newTab(changed.server.id);
+  }
+
+  answer(question: HostKeyQuestion, accept: boolean) {
+    this.questions = this.questions.filter((q) => q !== question);
+    void api.answerHostKey(question.question, accept);
+  }
+
+  // --- Folders ---
+
+  /** `keep`: the same folder is being refreshed; selection and scroll position are kept. */
+  async load(tab: Tab, keep = false) {
+    const request = ++tab.request;
+    const path = tab.path;
+    tab.loading = true;
+    try {
+      const data = await api.list(tab.server, path);
+      if (request !== tab.request) return;
+      const names = keep ? new Set(tab.selectedNames()) : null;
+      if (!keep) {
+        tab.scrollTop = 0;
+        tab.query = "";
+      }
+      tab.data = data;
+      tab.error = null;
+      const selected = new Set<number>();
+      if (names?.size) data.names.forEach((name, i) => names.has(name) && selected.add(i));
+      tab.selected = selected;
+    } catch (error) {
+      if (request !== tab.request) return;
+      const failed = failure(error);
+      // If the connection is lost, the last list stays on screen and the banner explains the state.
+      if (failed.code === "closed" || this.links[tab.server]?.state !== "on") return;
+      tab.data = EMPTY;
+      tab.selected = new Set();
+      tab.error = failed.message;
+    } finally {
+      if (request === tab.request) tab.loading = false;
+    }
+  }
+
+  go(tab: Tab, path: string) {
+    if (!this.online || path === tab.path) return;
+    tab.history = [...tab.history.slice(0, tab.at + 1), path];
+    tab.at++;
+    void this.load(tab);
+  }
+
+  step(tab: Tab, by: number) {
+    if (!this.online || !tab.history[tab.at + by]) return;
+    tab.at += by;
+    void this.load(tab);
+  }
+
+  #reload(server: string, ...paths: string[]) {
+    for (const tab of this.tabs) if (tab.server === server && paths.includes(tab.path)) void this.load(tab, true);
+  }
+
+  async move(server: string, from: string, names: string[], to: string, undo = true) {
+    if (from === to || !names.length) return;
+    try {
+      const { names: moved, failure: failed } = await api.move(server, from, names, to);
+      this.#reload(server, from, to);
+      const what = moved.length === 1 ? `"${moved[0]}"` : `${count(moved.length)} öğe`;
+      const back = { label: "Geri al", run: () => void this.move(server, to, moved, from, false) };
+      if (failed) {
+        const stopped = names[moved.length];
+        const why = failed.code === "exists" ? `"${stopped}" hedefte zaten var` : failed.message;
+        const before = moved.length ? `${what} taşındı, sonra durdu: ` : "Taşınamadı: ";
+        this.say(`${before}${why}.`, undo && moved.length ? [back] : []);
+      } else if (undo) {
+        this.say(`${what} ${last(to)} klasörüne taşındı.`, [back]);
+      } else {
+        this.say("Taşıma geri alındı.");
+      }
+    } catch (error) {
+      this.say(`Taşınamadı: ${failure(error).message}.`);
+    }
+  }
+
+  // --- Transfers ---
+
+  async upload(tab: Tab, paths: string[], to: string) {
+    if (!paths.length) return;
+    this.panel = true;
+    this.view = "transfers";
+    try {
+      await api.upload(tab.server, paths, to);
+    } catch (error) {
+      this.say(`Yüklenemedi: ${failure(error).message}.`);
+    }
+  }
+
+  async retry(transfer: Transfer) {
+    try {
+      await api.retry(transfer.id, transfer.state === "conflict");
+    } catch (error) {
+      this.say(`Yeniden denenemedi: ${failure(error).message}.`);
+    }
+  }
+
+  forget(id: number) {
+    this.transfers = this.transfers.filter((t) => t.id !== id);
+    void api.steer(id, "forget");
+  }
+
+  forgetDrag(id: number) {
+    this.dragOuts = this.dragOuts.filter((d) => d.id !== id);
+  }
+
+  #transferred(next: Transfer) {
+    const at = this.transfers.findIndex((t) => t.id === next.id);
+    this.transfers = at < 0 ? [next, ...this.transfers] : this.transfers.with(at, next);
+    if (next.state === "running" || next.state === "waiting" || next.state === "paused") return;
+    this.#reload(next.server, next.to);
+    this.#settle(next.server);
+  }
+
+  #dragged(event: DragProgress) {
+    const before = this.dragOuts.find((d) => d.id === event.id);
+    const state = event.message ? "failed" : event.finished === null ? "running" : event.finished ? "done" : "cancelled";
+    const next: DragOut = {
+      id: event.id,
+      server: event.server,
+      name: event.remote ? last(event.remote) : (before?.name ?? ""),
+      done: event.remote ? event.done : (before?.done ?? 0),
+      total: event.remote ? event.total : (before?.total ?? 0),
+      state: before?.state === "failed" ? "failed" : state,
+      message: event.message ?? before?.message ?? null,
+    };
+    if (!before && !event.remote) return;
+    this.dragOuts = before ? this.dragOuts.map((d) => (d === before ? next : d)) : [next, ...this.dragOuts];
+    if (!before) {
+      this.panel = true;
+      this.view = "transfers";
+    }
+    if (next.state !== "running") this.#settle(event.server);
+  }
+
+  #settle(server: string) {
+    if (!this.tabs.some((t) => t.server === server) && !this.#busy(server)) this.#drop(server);
+  }
+
+  // --- Saved servers ---
+
+  async save(form: ServerForm, connect: boolean) {
+    const saved = await api.saveServer(form);
+    this.groups = saved.groups;
+    this.dialog = null;
+    if (!connect) return;
+    // An edited server must not stay connected with its old details.
+    if (form.id && this.tabs.some((t) => t.server === form.id)) {
+      await api.disconnect(form.id);
+      delete this.links[form.id];
+      await this.reconnect(form.id);
+    } else await this.openServer(saved.id);
+  }
+
+  async remove(server: Server) {
+    for (const tab of this.tabs.filter((t) => t.server === server.id)) this.closeTab(tab);
+    try {
+      this.groups = await api.deleteServer(server.id);
+      this.dialog = null;
+    } catch (error) {
+      this.say(`Silinemedi: ${failure(error).message}.`);
+    }
+  }
+
+  toggleGroup(group: Group) {
+    const open = !group.open;
+    this.groups = this.groups.map((g) => (g === group ? { ...g, open } : g));
+    void api.setGroupOpen(group.id, open);
+  }
+}
+
+export const store = new Store();
+export { DIR };

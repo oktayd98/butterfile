@@ -1,0 +1,105 @@
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use butterfile_core::{Connection, Error, Sftp, Store, Transfers, Vault};
+use serde::Serialize;
+use tokio::sync::oneshot;
+
+use crate::terminal::OpenTerminal;
+
+pub struct Session {
+    pub connection: Connection,
+    pub sftp: Sftp,
+    pub home: String,
+}
+
+pub struct App {
+    /// Why the settings file could not be read; nothing is overwritten in that case.
+    store: Result<Arc<Store>, String>,
+    pub vault: Arc<Vault>,
+    pub transfers: Transfers,
+    /// Keyed by server id. Tabs of the same server share one connection.
+    pub sessions: Mutex<HashMap<String, Arc<Session>>>,
+    pub terminals: Mutex<HashMap<u64, Arc<OpenTerminal>>>,
+    pub questions: Mutex<HashMap<u64, oneshot::Sender<bool>>>,
+    next: AtomicU64,
+}
+
+impl App {
+    pub fn new(store: Result<Store, String>, vault: Vault, transfers: Transfers) -> Self {
+        Self {
+            store: store.map(Arc::new),
+            vault: Arc::new(vault),
+            transfers,
+            sessions: Mutex::default(),
+            terminals: Mutex::default(),
+            questions: Mutex::default(),
+            next: AtomicU64::new(1),
+        }
+    }
+
+    pub fn next(&self) -> u64 {
+        self.next.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub fn store(&self) -> Answer<&Arc<Store>> {
+        self.store.as_ref().map_err(|message| Failure::new("settings", message))
+    }
+
+    pub fn session(&self, server: &str) -> Answer<Arc<Session>> {
+        let sessions = self.sessions.lock().unwrap();
+        sessions
+            .get(server)
+            .filter(|s| !s.connection.is_closed())
+            .cloned()
+            .ok_or_else(|| Failure::new("closed", "sunucuya bağlı değil"))
+    }
+}
+
+/// Error sent to the UI: `code` selects the behavior, `message` is shown to the user.
+#[derive(Debug, Serialize)]
+pub struct Failure {
+    pub code: &'static str,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presented: Option<String>,
+}
+
+pub type Answer<T> = Result<T, Failure>;
+
+impl Failure {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self { code, message: message.into(), expected: None, presented: None }
+    }
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        let code = match &error {
+            Error::AuthRejected => "auth",
+            Error::Key(_) => "key",
+            Error::HostKeyRejected => "rejected",
+            Error::HostKeyChanged { .. } => "hostKeyChanged",
+            Error::AlreadyExists(_) => "exists",
+            Error::NotFound(_) => "notFound",
+            Error::PermissionDenied(_) => "denied",
+            Error::TerminalDenied => "noTerminal",
+            Error::Settings(_) => "settings",
+            Error::Vault(_) => "vault",
+            _ => "failed",
+        };
+        let message = error.to_string();
+        let (expected, presented) = match error {
+            Error::HostKeyChanged { expected, presented } => (Some(expected), Some(presented)),
+            _ => (None, None),
+        };
+        Self { code, message, expected, presented }
+    }
+}

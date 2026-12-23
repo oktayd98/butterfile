@@ -1,0 +1,22 @@
+//! The Butterfile core. This library depends on no UI library; it must keep working unchanged if
+//! another UI replaces Tauri.
+
+mod connection;
+mod error;
+mod host_key;
+mod names;
+mod sftp;
+mod store;
+mod terminal;
+mod transfer;
+mod vault;
+
+pub use connection::{Auth, ConnectOptions, Connection, Secret};
+pub use error::{Error, Result};
+pub use host_key::{HostKey, HostKeyPolicy, MemoryHostKeys};
+pub use names::{sort_key, windows_safe_name};
+pub use sftp::{Entry, EntryKind, RemoteFile, Sftp, WalkItem, join_remote};
+pub use store::{Group, KnownHost, Login, Server, Settings, Store, StoredHostKeys, new_id};
+pub use terminal::{Terminal, TerminalOutput};
+pub use transfer::{Transfer, TransferState, Transfers};
+pub use vault::Vault;

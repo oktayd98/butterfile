@@ -1,0 +1,33 @@
+# Butterfile
+
+Butterfile is an SFTP file manager and terminal for Windows and macOS. The name is written "Butterfile" in the UI and `butterfile` in code and package names. Scope and screen layout: `docs/product.md`. Read it before starting a feature; everything under "Decisions" is approved, do not change it without asking the user.
+
+## Language
+
+- Talk to the user in Turkish.
+- Everything in the repository is in English: commit messages, branch and tag names, pull requests, file names, code, comments and documents.
+- The only exceptions are the app's on-screen text, which is Turkish, and test data that checks Turkish letters.
+
+## Technology
+
+- Core: Rust. `russh` + `russh-sftp` for SFTP and SSH.
+- UI: Tauri 2 (approved on December 23, 2026). `xterm.js` for the terminal view. GPUI is reconsidered only if the macOS trial fails.
+- UI framework: Svelte 5 and Vite, in `app/src`. The user has not explicitly approved it yet. For speed, the rows of the file list are drawn by hand, not by Svelte (`FileList.svelte`).
+
+## Design
+
+- The design sources and the prototype are in the `oktayd98/butterfile-prototype` repository; do not copy them here.
+- Canvas: https://claude.ai/artifact/MP8QC2UQaK6iBLm8ZimYuC. Build the screens whose names start with "Seçilen yön" and "Durum". Logo 2 (the letter B) was chosen; Logo 1 and 3 are there only for comparison. A, B and C are there only for comparison.
+- Dark, neutral gray UI. Color only identifies the server group: active tab, address bar, terminal line, server list and drop target. Buttons, selection and progress bars do not use the group color.
+- Font: Segoe UI on Windows, San Francisco on macOS (the system font).
+
+## Architecture
+
+- Connection, transfer queue and credential code lives in a separate Rust library that does not depend on Tauri. This code must not change if the UI changes.
+- The terminal and file operations share the same SSH connection.
+- The file list draws only the visible rows.
+
+## Security
+
+- Passwords and key passphrases are stored only in Windows Credential Manager or macOS Keychain; they are never written to the settings file or to logs.
+- The user approves the host key on the first connection. If it changes later, the connection is stopped and the user is warned.

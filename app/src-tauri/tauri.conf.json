@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Butterfile",
+  "version": "0.1.0",
+  "identifier": "app.butterfile",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5183",
+    "beforeDevCommand": { "script": "npm run dev", "cwd": ".." },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": ".." }
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Butterfile",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 820,
+        "minHeight": 520,
+        "decorations": false,
+        "backgroundColor": "#1e1f23",
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'",
+      "devCsp": null
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/icon.png", "icons/icon.icns"] }
+}

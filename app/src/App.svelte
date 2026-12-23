@@ -1,0 +1,131 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { count, size } from "./lib/format";
+  import { DIR, store } from "./lib/state.svelte";
+  import BottomPanel from "./ui/BottomPanel.svelte";
+  import FileList from "./ui/FileList.svelte";
+  import HostKeyDialog from "./ui/HostKeyDialog.svelte";
+  import Logo from "./ui/Logo.svelte";
+  import NavBar from "./ui/NavBar.svelte";
+  import ServerDialog from "./ui/ServerDialog.svelte";
+  import Sidebar from "./ui/Sidebar.svelte";
+  import TitleBar from "./ui/TitleBar.svelte";
+  import Warning from "./ui/Warning.svelte";
+
+  onMount(() => void store.start());
+
+  const tab = $derived(store.tab);
+  const link = $derived(store.link);
+  const picked = $derived.by(() => {
+    if (!tab?.selected.size) return "";
+    let total = 0;
+    for (const i of tab.selected) if (tab.data.kinds[i] !== DIR) total += tab.data.sizes[i];
+    return `${count(tab.selected.size)} seçili${total ? `, ${size(total)}` : ""}`;
+  });
+
+  function shortcut(event: KeyboardEvent) {
+    if (document.querySelector("dialog[open]")) return;
+    const key = event.key.toLowerCase();
+    const inTerminal = (event.target as Element).closest(".xterm");
+    if (event.ctrlKey && !event.altKey && key === "tab" && store.tabs.length) {
+      const at = store.tabs.indexOf(tab!) + (event.shiftKey ? -1 : 1);
+      store.tab = store.tabs.at(at % store.tabs.length)!;
+    } else if (event.ctrlKey && key === "j" && tab) store.panel = !store.panel;
+    else if (inTerminal) return;
+    else if (event.ctrlKey && key === "t" && tab) void store.newTab(tab.server);
+    else if (event.ctrlKey && key === "w" && tab) store.closeTab(tab);
+    else if (event.ctrlKey && key === "f") document.getElementById("search")?.focus();
+    else if (event.altKey && key === "arrowleft" && tab) store.step(tab, -1);
+    else if (event.altKey && key === "arrowright" && tab) store.step(tab, 1);
+    else if (key === "f5" || (event.ctrlKey && key === "r")) {
+      if (tab && store.online) void store.load(tab, true);
+    } else return;
+    event.preventDefault();
+  }
+</script>
+
+<svelte:window onkeydown={shortcut} oncontextmenu={(e) => !(e.target as Element).closest("input, .xterm") && e.preventDefault()} />
+
+{#snippet toast()}
+  {#if store.toast}
+    <div class="toast" role="status">
+      <output>{store.toast.text}</output>
+      {#each store.toast.actions as action (action.label)}<button onclick={() => { store.toast = null; action.run(); }}>{action.label}</button>{/each}
+      <button onclick={() => (store.toast = null)}>Kapat</button>
+    </div>
+  {/if}
+{/snippet}
+
+<div class="app" style:--fill={store.color?.fill} style:--accent={store.color?.line} style:--tint={store.color?.tint}>
+  <TitleBar />
+  <NavBar />
+  <div class="middle">
+    <Sidebar />
+    <main>
+      {#if tab}
+        {#if link?.state === "retrying" || link?.state === "off" || link?.state === "connecting"}
+          <div class="lost" role="status">
+            <Warning size={20} />
+            <div>
+              <strong>{store.name(tab.server)} bağlantısı koptu</strong><br />
+              <span>
+                {#if link.state === "retrying"}Yeniden bağlanılıyor, deneme {link.attempt}/3.
+                {:else if link.state === "connecting"}Bağlanılıyor…
+                {:else}{link.message ? `Bağlanılamadı: ${link.message}.` : "Bağlanılamadı."}{/if}
+                {#if link.since}Liste, saat {link.since}’deki son hâli gösteriyor.{/if}
+              </span>
+            </div>
+            {#if link.state === "off"}<button class="primary" onclick={() => store.reconnect(tab.server)}>Yeniden bağlan</button>{/if}
+          </div>
+        {/if}
+        <div class="files">
+          <FileList {tab} />
+          {#if tab.loading}<div class="loading" role="progressbar" aria-label="Klasör okunuyor"></div>{/if}
+          {@render toast()}
+        </div>
+      {:else if store.broken}
+        <section class="start"><Warning size={48} /><h1>Ayarlar okunamadı</h1><p>{store.broken}</p></section>
+      {:else if store.ready}
+        <section class="start">
+          <Logo size={132} />
+          <h1>{store.groups.length ? "Açık bağlantı yok" : "İlk sunucunu ekle"}</h1>
+          <p>{store.groups.length ? "Soldaki listeden bir sunucu seç ya da yenisini ekle." : "Adresini ve kullanıcı adını yaz. Dosyaların ve terminalin burada açılır."}</p>
+          <button class="primary" onclick={() => (store.dialog = { server: null })}>Sunucu ekle</button>
+        </section>
+      {/if}
+      {#if !tab}{@render toast()}{/if}
+      <BottomPanel />
+    </main>
+  </div>
+  <footer>
+    {#if tab}<span>{count(tab.rows.length)} öğe</span>{/if}<span>{picked}</span>
+    <button onclick={() => { store.view = "transfers"; store.panel = true; }}>{store.active ? `${store.active} aktarım sürüyor` : "Süren aktarım yok"}</button>
+    {#if tab}<span>{store.online ? "SFTP" : "Bağlı değil"}</span>{/if}
+  </footer>
+</div>
+
+{#if store.dialog}<ServerDialog server={store.dialog.server} />{/if}
+{#if store.questions[0]}{#key store.questions[0].question}<HostKeyDialog question={store.questions[0]} />{/key}
+{:else if store.changedKey}<HostKeyDialog />{/if}
+
+<style>
+  .app { height: 100%; display: flex; flex-direction: column; }
+  .middle { flex: 1; min-height: 0; display: flex; }
+  main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .files { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .lost { display: flex; align-items: center; gap: 12px; flex: none; padding: 10px 14px 10px 18px; background: #3a3426; }
+  .lost div { flex: 1; min-width: 0; }
+  .lost strong { font-weight: 600; }
+  .lost span { color: #dcd6c6; }
+  /* The line appears with a delay so that it does not flash on short reads. */
+  .loading { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #c9cbd3; opacity: 0; animation: appear 0.1s 0.25s forwards; }
+  @keyframes appear { to { opacity: 0.8; } }
+  .start { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 40px; text-align: center; }
+  h1 { margin: 18px 0 8px; font-size: 26px; line-height: 1.2; font-weight: 600; }
+  .start p { margin: 0 0 22px; max-width: 420px; font-size: 15px; color: #c3c5cc; text-wrap: balance; overflow-wrap: anywhere; user-select: text; }
+  .toast { position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 32px); min-height: 42px; padding: 6px 6px 6px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .toast output { margin-right: 10px; overflow-wrap: anywhere; }
+  .toast button { height: 30px; flex: none; padding: 0 11px; border-radius: 5px; background: #dcdde2; font-weight: 600; }
+  footer { display: flex; align-items: center; gap: 18px; height: 28px; flex: none; padding: 0 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--soft); }
+  footer button { margin-left: auto; height: 28px; }
+</style>

@@ -1,0 +1,255 @@
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use butterfile_core::{
+    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp,
+};
+use butterfile_test_server::{Files, Options, TestServer, USER, generated, random_host_key};
+
+fn options(server: &TestServer) -> ConnectOptions {
+    ConnectOptions {
+        host: server.address.ip().to_string(),
+        port: server.address.port(),
+        user: USER.into(),
+        auth: Auth::Password(Secret::new(server.password.clone())),
+    }
+}
+
+async fn connect(server: &TestServer) -> (Connection, Sftp) {
+    let fingerprint = server.fingerprint.clone();
+    let policy = MemoryHostKeys::new(move |key| key.fingerprint == fingerprint);
+    let connection = Connection::connect(options(server), Arc::new(policy)).await.unwrap();
+    let sftp = connection.open_sftp().await.unwrap();
+    (connection, sftp)
+}
+
+/// Temporary folder, deleted when the test ends.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let name = format!("butterfile-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let path = std::env::temp_dir().join(name);
+        std::fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[tokio::test]
+async fn lists_folder_with_metadata() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+
+    let entries = sftp.list("/site").await.unwrap();
+    let names: Vec<_> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["assets", "backup-200mb.bin", "backup-5mb.bin", "index.html", "çalışma günlüğü.txt"]
+    );
+    assert_eq!(entries[0].kind, EntryKind::Dir);
+    let backup = &entries[2];
+    assert_eq!((backup.kind, backup.size, backup.mode), (EntryKind::File, 5 << 20, 0o644));
+    // Owner names come only from the `longname` field.
+    assert_eq!((&*backup.owner, &*backup.group), ("deploy", "www-data"));
+    assert!(backup.modified.is_some());
+}
+
+#[tokio::test]
+async fn lists_fifty_thousand_files_completely_and_in_order() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+
+    let entries = sftp.list("/big-50000").await.unwrap();
+    assert_eq!(entries.len(), 50_000);
+    assert!(entries.is_sorted_by(|a, b| a.name < b.name));
+    // Replies left over from the pipeline must not break the next listing.
+    assert_eq!(sftp.list("/big-10000").await.unwrap().len(), 10_000);
+}
+
+#[tokio::test]
+async fn missing_and_empty_folders() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    assert!(sftp.list("/incoming").await.unwrap().is_empty());
+    assert!(matches!(sftp.list("/missing").await, Err(Error::NotFound(_))));
+}
+
+#[tokio::test]
+async fn uploads_and_downloads_without_corruption() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    let temp = TempDir::new();
+
+    // A size that does not line up with packet or buffer boundaries.
+    let content = generated(42, 0, 3 * 1024 * 1024 + 77);
+    let local = temp.0.join("upload ü.bin");
+    std::fs::write(&local, &content).unwrap();
+
+    let mut last = 0;
+    let sent = sftp.upload(&local, "/incoming/upload ü.bin", false, |n| last = n).await.unwrap();
+    assert_eq!((sent, last), (content.len() as u64, content.len() as u64));
+    assert!(server.files.read_all("/incoming/upload ü.bin").unwrap() == content);
+
+    let back = temp.0.join("download.bin");
+    sftp.download("/incoming/upload ü.bin", &back, false, |_| {}).await.unwrap();
+    assert!(std::fs::read(&back).unwrap() == content);
+
+    let empty = temp.0.join("empty ş.txt");
+    std::fs::write(&empty, "").unwrap();
+    assert_eq!(sftp.upload(&empty, "/incoming/empty ş.txt", false, |_| {}).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn never_overwrites_without_permission() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    let temp = TempDir::new();
+    let local = temp.0.join("index.html");
+    std::fs::write(&local, "local").unwrap();
+    let original = server.files.read_all("/site/index.html").unwrap();
+
+    let upload = sftp.upload(&local, "/site/index.html", false, |_| {}).await;
+    assert!(matches!(upload, Err(Error::AlreadyExists(_))));
+    assert_eq!(server.files.read_all("/site/index.html").unwrap(), original);
+
+    let download = sftp.download("/site/index.html", &local, false, |_| {}).await;
+    assert!(matches!(download, Err(Error::AlreadyExists(_))));
+    assert_eq!(std::fs::read(&local).unwrap(), b"local");
+
+    let rename = sftp.rename("/site/backup-5mb.bin", "/site/index.html").await;
+    assert!(matches!(rename, Err(Error::AlreadyExists(_))));
+
+    sftp.upload(&local, "/site/index.html", true, |_| {}).await.unwrap();
+    assert_eq!(server.files.read_all("/site/index.html").unwrap(), b"local");
+}
+
+#[tokio::test]
+async fn failed_download_leaves_nothing_behind() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    let temp = TempDir::new();
+    let result = sftp.download("/site/missing.bin", &temp.0.join("missing.bin"), false, |_| {}).await;
+    assert!(matches!(result, Err(Error::NotFound(_))));
+    assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn moves_folder_inside_server() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    sftp.rename("/site/assets", "/incoming/assets").await.unwrap();
+    assert!(!sftp.exists("/site/assets").await.unwrap());
+    assert_eq!(sftp.list("/incoming/assets/icons").await.unwrap()[0].name, "logo.png");
+}
+
+#[tokio::test]
+async fn walks_nested_folders_parents_first() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    let found = sftp.walk("/site/assets").await.unwrap();
+    let paths: Vec<_> = found.iter().map(|item| item.relative.join("/")).collect();
+    assert_eq!(paths, ["icons", "site.css", "icons/logo.png"]);
+}
+
+#[tokio::test]
+async fn remote_file_seeks_and_stops_at_end() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    let mut file = sftp.open_read("/site/backup-5mb.bin").await.unwrap();
+    let mut buffer = vec![0; 300_000];
+
+    file.seek(1_000_003).await.unwrap();
+    assert_eq!(file.read(&mut buffer).await.unwrap(), buffer.len());
+    assert!(buffer == generated(5, 1_000_003, buffer.len()));
+
+    file.seek((5 << 20) - 10).await.unwrap();
+    assert_eq!(file.read(&mut buffer).await.unwrap(), 10);
+    assert_eq!(file.read(&mut buffer).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn wrong_password_is_rejected() {
+    let server = TestServer::start(Files::default()).await.unwrap();
+    let mut wrong = options(&server);
+    wrong.auth = Auth::Password(Secret::new("wrong"));
+    let result = Connection::connect(wrong, Arc::new(MemoryHostKeys::new(|_| true))).await;
+    assert!(matches!(result, Err(Error::AuthRejected)));
+}
+
+#[tokio::test]
+async fn new_host_key_needs_approval_and_is_remembered() {
+    let server = TestServer::start(Files::default()).await.unwrap();
+
+    let refused = Connection::connect(options(&server), Arc::new(MemoryHostKeys::new(|_| false))).await;
+    assert!(matches!(refused, Err(Error::HostKeyRejected)));
+
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counter = asked.clone();
+    let policy = Arc::new(MemoryHostKeys::new(move |_| {
+        counter.fetch_add(1, Ordering::Relaxed);
+        true
+    }));
+    for _ in 0..2 {
+        Connection::connect(options(&server), policy.clone()).await.unwrap();
+    }
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn changed_host_key_stops_connection() {
+    let first = TestServer::start(Files::default()).await.unwrap();
+    let policy = Arc::new(MemoryHostKeys::new(|_| true));
+    Connection::connect(options(&first), policy.clone()).await.unwrap();
+
+    // A server with a different key at the same address.
+    let port = first.address.port();
+    drop(first);
+    let mut second = None;
+    for _ in 0..50 {
+        let options = Options { port, host_key: Some(random_host_key()), ..Default::default() };
+        match TestServer::start_with(Files::default(), options).await {
+            Ok(server) => {
+                second = Some(server);
+                break;
+            }
+            Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+        }
+    }
+    let second = second.expect("could not reopen the port");
+    let result = Connection::connect(options(&second), policy).await;
+    assert!(matches!(result, Err(Error::HostKeyChanged { .. })));
+}
+
+#[tokio::test]
+async fn browsing_works_while_transfer_runs() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    let mut file = sftp.open_read("/site/backup-200mb.bin").await.unwrap();
+    let mut buffer = vec![0; 1 << 20];
+    let transfer = async {
+        for _ in 0..40 {
+            assert_eq!(file.read(&mut buffer).await.unwrap(), buffer.len());
+        }
+    };
+    let (_, listed) = tokio::join!(transfer, sftp.list("/big-10000"));
+    assert_eq!(listed.unwrap().len(), 10_000);
+}
+
+#[test]
+fn secrets_are_not_printed() {
+    let auth = Auth::Password(Secret::new("top-secret"));
+    assert!(!format!("{auth:?}").contains("top-secret"));
+}

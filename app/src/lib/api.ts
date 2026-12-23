@@ -1,0 +1,76 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+export type Login = { kind: "password" } | { kind: "key"; path: string };
+export interface Server { id: string; name: string; host: string; port: number; user: string; login: Login }
+export interface Group { id: string; name: string; color: string; open: boolean; servers: Server[] }
+
+/** `Failure` on the Rust side: `code` selects the behavior, `message` is shown to the user. */
+export interface Failure { code: string; message: string; expected?: string; presented?: string }
+
+export interface ServerForm {
+  id: string | null; name: string; host: string; port: number; user: string; login: Login;
+  secret: string | null; group: string | null; newGroup: { name: string; color: string } | null;
+}
+
+export interface Listing {
+  names: string[]; kinds: number[]; sizes: number[]; modified: number[];
+  modes: number[]; owners: string[]; owner_ids: number[];
+}
+
+export interface HostKeyQuestion {
+  question: number; server: string; host: string; port: number; algorithm: string; fingerprint: string;
+}
+
+export type TransferState = "waiting" | "running" | "paused" | "conflict" | "failed" | "cancelled" | "done";
+export interface Transfer {
+  id: number; server: string; name: string; to: string; state: TransferState;
+  done: number; total: number; filesDone: number; filesTotal: number; message: string | null;
+}
+
+export interface DragProgress {
+  id: number; server: string; remote: string | null; done: number; total: number;
+  message: string | null; finished: boolean | null;
+}
+
+export interface Dragged { name: string; is_dir: boolean; size: number; modified: number }
+
+export const DIR = 0;
+
+export function failure(error: unknown): Failure {
+  if (error && typeof error === "object" && "code" in error) return error as Failure;
+  return { code: "failed", message: String(error) };
+}
+
+export const api = {
+  loadSettings: () => invoke<Group[]>("load_settings"),
+  saveServer: (form: ServerForm) => invoke<{ id: string; groups: Group[] }>("save_server", { form }),
+  deleteServer: (id: string) => invoke<Group[]>("delete_server", { id }),
+  setGroupOpen: (id: string, open: boolean) => invoke<void>("set_group_open", { id, open }),
+  connect: (server: string) => invoke<string>("connect", { server }),
+  disconnect: (server: string) => invoke<void>("disconnect", { server }),
+  answerHostKey: (question: number, accept: boolean) => invoke<void>("answer_host_key", { question, accept }),
+  trustChangedKey: (server: string, fingerprint: string) =>
+    invoke<void>("trust_changed_key", { server, fingerprint }),
+  list: async (server: string, path: string): Promise<Listing> => {
+    const answer = await invoke<Listing | string>("list", { server, path });
+    return typeof answer === "string" ? JSON.parse(answer) : answer;
+  },
+  move: (server: string, from: string, names: string[], to: string) =>
+    invoke<{ names: string[]; failure: Failure | null }>("move_entries", { server, from, names, to }),
+  upload: (server: string, paths: string[], to: string) => invoke<number>("upload", { server, paths, to }),
+  steer: (id: number, action: "pause" | "resume" | "cancel" | "forget") =>
+    invoke<void>("steer_transfer", { id, action }),
+  retry: (id: number, overwrite: boolean) => invoke<void>("retry_transfer", { id, overwrite }),
+  startDrag: (server: string, from: string, items: Dragged[]) =>
+    invoke<void>("start_drag", { server, from, items }),
+  openTerminal: (server: string, columns: number, rows: number, onOutput: (bytes: Uint8Array) => void) => {
+    const output = new Channel<ArrayBuffer | number[]>();
+    output.onmessage = (data) => onOutput(new Uint8Array(data));
+    return invoke<number>("open_terminal", { server, columns, rows, output });
+  },
+  writeTerminal: (id: number, data: string) => invoke<void>("write_terminal", { id, data }),
+  resizeTerminal: (id: number, columns: number, rows: number) =>
+    invoke<void>("resize_terminal", { id, columns, rows }),
+  ackTerminal: (id: number, bytes: number) => invoke<void>("ack_terminal", { id, bytes }),
+  closeTerminal: (id: number) => invoke<void>("close_terminal", { id }),
+};

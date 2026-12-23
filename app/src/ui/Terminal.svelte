@@ -1,0 +1,118 @@
+<script lang="ts">
+  import { FitAddon } from "@xterm/addon-fit";
+  import { Terminal } from "@xterm/xterm";
+  import "@xterm/xterm/css/xterm.css";
+  import { onMount } from "svelte";
+  import { api, failure } from "../lib/api";
+  import { store, type Tab } from "../lib/state.svelte";
+
+  let { tab, visible }: { tab: Tab; visible: boolean } = $props();
+
+  /** Rust is told after this many bytes are drawn, instead of one call per chunk. */
+  const ACK = 64 * 1024;
+
+  let box: HTMLDivElement;
+  let term: Terminal;
+  let fit: FitAddon;
+  let id: number | null = null;
+  let opening = false;
+  let ended = $state(false);
+  let destroyed = false;
+
+  const online = $derived(store.links[tab.server]?.state === "on");
+
+  async function open() {
+    if (opening || id !== null) return;
+    opening = true;
+    ended = false;
+    let mine: number | null = null;
+    let undrawn = 0;
+    let early = 0;
+    const drawn = (bytes: number) => {
+      // Output drawn before the id arrives must be counted too, or the Rust side keeps waiting.
+      if (mine === null) return void (early += bytes);
+      undrawn += bytes;
+      if (undrawn >= ACK) {
+        void api.ackTerminal(mine, undrawn);
+        undrawn = 0;
+      }
+    };
+    try {
+      mine = await api.openTerminal(tab.server, term.cols, term.rows, (bytes) => {
+        if (destroyed) return;
+        if (bytes.length) return term.write(bytes, () => drawn(bytes.length));
+        id = null;
+        ended = true;
+        term.write("\r\n\x1b[90mTerminal kapandı.\x1b[0m\r\n");
+      });
+      id = mine;
+      if (destroyed) return void api.closeTerminal(mine);
+      if (early) drawn(early);
+      void api.resizeTerminal(mine, term.cols, term.rows);
+    } catch (error) {
+      ended = true;
+      const failed = failure(error);
+      const text = failed.code === "noTerminal" ? "Bu hesap yalnızca dosya aktarımına izin veriyor, terminal açılamıyor." : `Terminal açılamadı: ${failed.message}`;
+      if (!destroyed) term.write(`\x1b[33m${text}\x1b[0m\r\n`);
+    } finally {
+      opening = false;
+    }
+  }
+
+  onMount(() => {
+    const css = getComputedStyle(box);
+    term = new Terminal({
+      fontFamily: css.getPropertyValue("--mono"),
+      fontSize: 13,
+      lineHeight: 1.25,
+      scrollback: 5000,
+      cursorBlink: false,
+      theme: { background: "#141518", foreground: "#f1f1f3", cursor: "#f1f1f3", selectionBackground: "#4a4d57" },
+    });
+    fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(box);
+    term.onData((data) => id !== null && void api.writeTerminal(id, data).catch(() => {}));
+    term.onResize(({ cols, rows }) => id !== null && void api.resizeTerminal(id, cols, rows).catch(() => {}));
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== "keydown" || !event.ctrlKey) return true;
+      const key = event.key.toLowerCase();
+      // Ctrl+C copies when there is a selection, otherwise it sends an interrupt to the shell.
+      if (key === "c" && term.hasSelection()) {
+        void navigator.clipboard.writeText(term.getSelection());
+        term.clearSelection();
+        return false;
+      }
+      // The browser does the pasting; xterm receives it through the `paste` event.
+      return !(key === "v" || key === "j" || key === "tab");
+    });
+    const sizes = new ResizeObserver(() => box.clientHeight && fit.fit());
+    sizes.observe(box);
+    return () => {
+      destroyed = true;
+      sizes.disconnect();
+      if (id !== null) void api.closeTerminal(id);
+      term.dispose();
+    };
+  });
+
+  // The shell opens when it is first shown and whenever the connection is restored.
+  let wasOnline = false;
+  $effect(() => {
+    if (!visible) return;
+    if (online && !wasOnline) {
+      fit.fit();
+      void open();
+    }
+    wasOnline = online;
+  });
+</script>
+
+<div class="box" bind:this={box} hidden={!visible}></div>
+{#if visible && ended && online}<button class="secondary again" onclick={open}>Yeni terminal aç</button>{/if}
+
+<style>
+  .box { position: absolute; inset: 4px 4px 6px 18px; }
+  .box[hidden] { display: none; }
+  .again { position: absolute; right: 24px; bottom: 12px; height: 30px; }
+</style>

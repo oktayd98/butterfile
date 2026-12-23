@@ -1,0 +1,60 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+#[cfg(feature = "demo-server")]
+mod demo;
+mod drag;
+mod session;
+mod terminal;
+
+use butterfile_core::{Transfers, Vault};
+use session::App;
+use tauri::{Emitter, Manager};
+
+fn main() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let transfers = Transfers::new(move |transfer| {
+                let _ = handle.emit("transfer", transfer);
+            });
+            #[cfg(feature = "demo-server")]
+            let (store, vault) = {
+                let vault = Vault::memory();
+                let (store, server) = tauri::async_runtime::block_on(demo::start(&vault))?;
+                // Must stay alive for the whole process.
+                app.manage(server);
+                (Ok(store), vault)
+            };
+            #[cfg(not(feature = "demo-server"))]
+            let (store, vault): (Result<butterfile_core::Store, _>, _) = (
+                butterfile_core::Store::open(app.path().app_config_dir()?.join("settings.json")).map_err(|e| e.to_string()),
+                Vault::System,
+            );
+            app.manage(App::new(store, vault, transfers));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::load_settings,
+            commands::save_server,
+            commands::delete_server,
+            commands::set_group_open,
+            commands::connect,
+            commands::disconnect,
+            commands::answer_host_key,
+            commands::trust_changed_key,
+            commands::list,
+            commands::move_entries,
+            commands::upload,
+            commands::steer_transfer,
+            commands::retry_transfer,
+            drag::start_drag,
+            terminal::open_terminal,
+            terminal::write_terminal,
+            terminal::resize_terminal,
+            terminal::ack_terminal,
+            terminal::close_terminal,
+        ])
+        .run(tauri::generate_context!())
+        .expect("could not start the app");
+}

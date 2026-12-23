@@ -1,0 +1,368 @@
+use std::{path::PathBuf, sync::Arc};
+
+use butterfile_core::{
+    Auth, ConnectOptions, Connection, EntryKind, Error, Group, HostKey, Login, Secret, Server, Settings,
+    StoredHostKeys, join_remote, new_id, sort_key,
+};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State, ipc::Response};
+use tokio::sync::oneshot;
+
+use crate::session::{Answer, App, Failure, Session};
+
+#[tauri::command]
+pub fn load_settings(app: State<'_, App>) -> Answer<Vec<Group>> {
+    Ok(app.store()?.get().groups)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerForm {
+    /// Adds a new server when empty.
+    id: Option<String>,
+    name: String,
+    host: String,
+    port: u16,
+    user: String,
+    login: Login,
+    /// When left empty while editing, the saved password is kept.
+    secret: Option<String>,
+    group: Option<String>,
+    new_group: Option<NewGroup>,
+}
+
+#[derive(Deserialize)]
+pub struct NewGroup {
+    name: String,
+    color: String,
+}
+
+#[derive(Serialize)]
+pub struct Saved {
+    id: String,
+    groups: Vec<Group>,
+}
+
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, Error> + Send + 'static) -> Answer<T> {
+    let result = tauri::async_runtime::spawn_blocking(work).await;
+    Ok(result.map_err(|e| Failure::new("failed", e.to_string()))??)
+}
+
+#[tauri::command]
+pub async fn save_server(app: State<'_, App>, form: ServerForm) -> Answer<Saved> {
+    let store = app.store()?.clone();
+    let vault = app.vault.clone();
+    blocking(move || {
+        let before = form.id.as_ref().and_then(|id| store.get().server(id).cloned());
+        let id = form.id.unwrap_or_else(new_id);
+        // A secret that belongs to another kind of login must not be used for the new one.
+        let same_login = before.is_some_and(|b| b.login == form.login);
+        match form.secret.filter(|s| !s.is_empty()) {
+            Some(secret) => vault.set(&id, Secret::new(secret))?,
+            None if !same_login => vault.delete(&id)?,
+            None => {}
+        }
+        let server = Server {
+            id: id.clone(),
+            name: form.name,
+            host: form.host,
+            port: form.port,
+            user: form.user,
+            login: form.login,
+        };
+        let groups = store.update(|settings| {
+            place(settings, server, form.group.as_deref(), form.new_group)?;
+            Ok(settings.groups.clone())
+        })?;
+        Ok(Saved { id, groups })
+    })
+    .await
+}
+
+fn place(settings: &mut Settings, server: Server, group: Option<&str>, new: Option<NewGroup>) -> Result<(), Error> {
+    let target = match new {
+        Some(new) => {
+            let id = new_id();
+            settings.groups.push(Group {
+                id: id.clone(),
+                name: new.name,
+                color: new.color,
+                open: true,
+                servers: Vec::new(),
+            });
+            id
+        }
+        None => group.unwrap_or_default().to_owned(),
+    };
+    let missing = || Error::Settings("grup bulunamadı".into());
+    let to = settings.groups.iter().position(|g| g.id == target).ok_or_else(missing)?;
+    for (at, group) in settings.groups.iter_mut().enumerate() {
+        if let Some(old) = group.servers.iter().position(|s| s.id == server.id) {
+            if at == to {
+                group.servers[old] = server;
+                return Ok(());
+            }
+            group.servers.remove(old);
+            break;
+        }
+    }
+    settings.groups[to].open = true;
+    settings.groups[to].servers.push(server);
+    Ok(())
+}
+
+/// Deletes the server and its password in the vault; a group left empty goes too.
+#[tauri::command]
+pub async fn delete_server(app: State<'_, App>, id: String) -> Answer<Vec<Group>> {
+    app.sessions.lock().unwrap().remove(&id);
+    let store = app.store()?.clone();
+    let vault = app.vault.clone();
+    blocking(move || {
+        vault.delete(&id)?;
+        store.update(|settings| {
+            for group in &mut settings.groups {
+                group.servers.retain(|s| s.id != id);
+            }
+            settings.groups.retain(|g| !g.servers.is_empty());
+            Ok(settings.groups.clone())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_group_open(app: State<'_, App>, id: String, open: bool) -> Answer<()> {
+    let store = app.store()?.clone();
+    blocking(move || {
+        store.update(|settings| {
+            if let Some(group) = settings.groups.iter_mut().find(|g| g.id == id) {
+                group.open = open;
+            }
+            Ok(())
+        })
+    })
+    .await
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HostKeyQuestion {
+    question: u64,
+    server: String,
+    host: String,
+    port: u16,
+    algorithm: String,
+    fingerprint: String,
+}
+
+/// Passes the question to the UI and waits for the answer. If the UI closes without answering, the
+/// answer is no.
+async fn ask(handle: AppHandle, server: String, key: HostKey) -> bool {
+    let app = handle.state::<App>();
+    let question = app.next();
+    let (tx, rx) = oneshot::channel();
+    app.questions.lock().unwrap().insert(question, tx);
+    let asked = handle.emit(
+        "host-key",
+        HostKeyQuestion {
+            question,
+            server,
+            host: key.host,
+            port: key.port,
+            algorithm: key.algorithm,
+            fingerprint: key.fingerprint,
+        },
+    );
+    asked.is_ok() && rx.await.unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn answer_host_key(app: State<'_, App>, question: u64, accept: bool) {
+    if let Some(answer) = app.questions.lock().unwrap().remove(&question) {
+        let _ = answer.send(accept);
+    }
+}
+
+#[tauri::command]
+pub async fn trust_changed_key(app: State<'_, App>, server: String, fingerprint: String) -> Answer<()> {
+    let store = app.store()?.clone();
+    blocking(move || match store.get().server(&server) {
+        Some(server) => store.trust(&server.host, server.port, &fingerprint),
+        None => Err(Error::Settings("sunucu bulunamadı".into())),
+    })
+    .await
+}
+
+fn expand_home(handle: &AppHandle, path: &str) -> PathBuf {
+    match (path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")), handle.path().home_dir()) {
+        (Some(rest), Ok(home)) => home.join(rest),
+        _ => path.into(),
+    }
+}
+
+/// Connects and returns the account's home folder. Reuses the connection if one is open.
+#[tauri::command]
+pub async fn connect(handle: AppHandle, app: State<'_, App>, server: String) -> Answer<String> {
+    if let Ok(session) = app.session(&server) {
+        return Ok(session.home.clone());
+    }
+    let store = app.store()?.clone();
+    let saved =
+        store.get().server(&server).cloned().ok_or_else(|| Failure::new("settings", "sunucu bulunamadı"))?;
+    let vault = app.vault.clone();
+    let id = server.clone();
+    let secret = blocking(move || vault.get(&id)).await?;
+    let auth = match &saved.login {
+        Login::Password => Auth::Password(
+            secret.ok_or_else(|| Failure::new("auth", "bu sunucu için kayıtlı parola yok"))?,
+        ),
+        Login::Key { path } => Auth::KeyFile { path: expand_home(&handle, path), passphrase: secret },
+    };
+    let options = ConnectOptions { host: saved.host, port: saved.port, user: saved.user, auth };
+    let policy = StoredHostKeys::new(store, {
+        let (handle, server) = (handle.clone(), server.clone());
+        move |key| ask(handle.clone(), server.clone(), key)
+    });
+    let connection = Connection::connect(options, Arc::new(policy)).await?;
+    let sftp = connection.open_sftp().await?;
+    let home = sftp.canonicalize(".").await?;
+    let session = Arc::new(Session { connection, sftp, home: home.clone() });
+    app.sessions.lock().unwrap().insert(server.clone(), session.clone());
+
+    let watched = session.connection.clone();
+    let weak = Arc::downgrade(&session);
+    drop(session);
+    tauri::async_runtime::spawn(async move {
+        watched.closed().await;
+        let app = handle.state::<App>();
+        let mut sessions = app.sessions.lock().unwrap();
+        // If we closed the connection ourselves, the entry is already gone and nothing is reported.
+        if sessions.get(&server).is_some_and(|s| std::ptr::eq(Arc::as_ptr(s), weak.as_ptr())) {
+            sessions.remove(&server);
+            drop(sessions);
+            let _ = handle.emit("disconnected", server);
+        }
+    });
+    Ok(home)
+}
+
+#[tauri::command]
+pub async fn disconnect(app: State<'_, App>, server: String) -> Answer<()> {
+    let session = app.sessions.lock().unwrap().remove(&server);
+    if let Some(session) = session {
+        let _ = session.connection.disconnect().await;
+    }
+    Ok(())
+}
+
+/// Sent column by column, so field names are not transferred and parsed 50,000 times. Rows are
+/// sorted by name, folders first.
+#[derive(Default, Serialize)]
+struct Listing {
+    names: Vec<String>,
+    kinds: Vec<u8>,
+    sizes: Vec<u64>,
+    modified: Vec<u32>,
+    modes: Vec<u32>,
+    owners: Vec<String>,
+    owner_ids: Vec<u32>,
+}
+
+fn kind_code(kind: EntryKind) -> u8 {
+    match kind {
+        EntryKind::Dir => 0,
+        EntryKind::File => 1,
+        EntryKind::Symlink => 2,
+        EntryKind::Other => 3,
+    }
+}
+
+#[tauri::command]
+pub async fn list(app: State<'_, App>, server: String, path: String) -> Answer<Response> {
+    let mut entries = app.session(&server)?.sftp.list(&path).await?;
+    entries.sort_by_cached_key(|e| (e.kind != EntryKind::Dir, sort_key(&e.name)));
+
+    let mut listing = Listing::default();
+    for entry in entries {
+        let owner = if entry.group.is_empty() {
+            entry.owner.to_string()
+        } else {
+            format!("{}:{}", entry.owner, entry.group)
+        };
+        let owner_id = listing.owners.iter().position(|o| *o == owner).unwrap_or_else(|| {
+            listing.owners.push(owner);
+            listing.owners.len() - 1
+        });
+        listing.owner_ids.push(owner_id as u32);
+        listing.kinds.push(kind_code(entry.kind));
+        listing.sizes.push(entry.size);
+        listing.modified.push(entry.modified.unwrap_or(0));
+        listing.modes.push(entry.mode);
+        listing.names.push(entry.name);
+    }
+    serde_json::to_string(&listing).map(Response::new).map_err(|e| Failure::new("failed", e.to_string()))
+}
+
+#[derive(Serialize)]
+pub struct Moved {
+    /// Undo moves back only what was actually moved.
+    names: Vec<String>,
+    failure: Option<Failure>,
+}
+
+/// Moves within the server. Stops if the target has an item with the same name; never overwrites.
+#[tauri::command]
+pub async fn move_entries(
+    app: State<'_, App>,
+    server: String,
+    from: String,
+    names: Vec<String>,
+    to: String,
+) -> Answer<Moved> {
+    let session = app.session(&server)?;
+    let mut moved = Moved { names: Vec::new(), failure: None };
+    for name in names {
+        match session.sftp.rename(&join_remote(&from, &name), &join_remote(&to, &name)).await {
+            Ok(()) => moved.names.push(name),
+            Err(error) => {
+                moved.failure = Some(error.into());
+                break;
+            }
+        }
+    }
+    Ok(moved)
+}
+
+#[tauri::command]
+pub async fn upload(app: State<'_, App>, server: String, paths: Vec<PathBuf>, to: String) -> Answer<u64> {
+    let sftp = app.session(&server)?.sftp.clone();
+    Ok(app.transfers.upload(sftp, &server, paths, &to))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Steer {
+    Pause,
+    Resume,
+    Cancel,
+    Forget,
+}
+
+#[tauri::command]
+pub fn steer_transfer(app: State<'_, App>, id: u64, action: Steer) {
+    match action {
+        Steer::Pause => app.transfers.pause(id),
+        Steer::Resume => app.transfers.resume(id),
+        Steer::Cancel => app.transfers.cancel(id),
+        Steer::Forget => drop(app.transfers.forget(id)),
+    }
+}
+
+#[tauri::command]
+pub async fn retry_transfer(app: State<'_, App>, id: u64, overwrite: bool) -> Answer<()> {
+    if let Some(server) = app.transfers.server_of(id) {
+        let sftp = app.session(&server)?.sftp.clone();
+        app.transfers.retry(id, sftp, overwrite);
+    }
+    Ok(())
+}

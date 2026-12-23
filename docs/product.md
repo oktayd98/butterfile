@@ -1,0 +1,74 @@
+# Butterfile: product scope
+
+Status: the Windows version is in development, December 23, 2026. App name: **Butterfile** (butterfly + file, with a hint of "smooth as butter"). The trademark and the domain name have not been registered yet.
+
+A desktop app that manages files on remote servers as comfortably as Windows File Explorer, with a terminal inside. Runs on Windows and macOS.
+
+On-screen text is Turkish; where this document quotes it, the English meaning follows in parentheses.
+
+## Screen layout
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ [web-01 ×] [db-01 ×] [+]                                     │  tabs
+├──────────────────────────────────────────────────────────────┤
+│ ←  →  ⟳   / var / www / site              [ search folder  ] │  navigation
+├───────────────┬──────────────────────────────────────────────┤
+│ ⌄ Production  │ Name        Modified      Size   Owner  Mode │
+│    web-01   ● │ assets/                                      │
+│    db-01    ● │ index.html                                   │  file list
+│ › Test        │ ...                                          │
+│ › Personal    ├──────────────────────────────────────────────┤
+│               │ Terminal | Transfers                      ×  │  bottom panel
+│               │ $ _                                          │
+├───────────────┴──────────────────────────────────────────────┤
+│ 87 items · 2 selected                     1 transfer running │  status bar
+└──────────────────────────────────────────────────────────────┘
+```
+
+## Requirements
+
+- **Tabs:** At the very top. Each server connection is a tab.
+- **Navigation bar:** Below the tabs: back, forward, refresh, folder path and search box.
+- **Server list:** Saved servers on the left. They can be grouped, and each group opens and closes.
+- **File list:** The main area in the middle. Shows name, date, size, ownership and permissions.
+- **Drag and drop:** Between the computer and the server, and between folders on the server.
+- **Terminal:** Opens and closes at the bottom of the window, connected to the server of the tab.
+
+## Decisions (December 23, 2026; all approved)
+
+1. **Local files:** The default view is a single panel with only the server. A button opens a second panel next to it with the computer's files.
+2. **Transfers:** A second tab next to Terminal in the bottom panel. Progress, speed, pause, cancel and retry after an error are here.
+3. **Date column:** The modification date instead of the creation date. OpenSSH's SFTP service does not send the creation date.
+4. **Protocol:** SFTP only in the first version. FTP/FTPS in the second version; those connections have no terminal.
+5. **Same server in several tabs:** Allowed. Each tab has its own folder and terminal.
+6. **Search:** In the first version, filters the list of the open folder. Searching subfolders comes in a later version.
+7. **Group color:** Each server group has a color, chosen when the group is created. It shows which environment you are working in.
+8. **Undoing a move:** After a move within the server, "Geri al" (undo) is offered for a short time.
+9. **First launch:** With no saved servers, only "Sunucu ekle" (add server) is offered in the middle. With no open tab, refresh, search, the computer panel and the terminal are disabled.
+10. **Lost connection:** After three failed attempts, automatic retries stop and "Yeniden bağlan" (reconnect) appears. The last list stays visible but faded; files cannot be dragged in the meantime.
+11. **Host key:** The first connection shows the fingerprint and asks for approval. If the key has changed, the prominent choice is "Bağlanma" (do not connect); the new key can be saved only after the "doğruladım" (I verified it) box is checked.
+12. **macOS window:** Window buttons on the left, in the same row as the tabs. The computer panel is called "Bu Mac" (this Mac). The rest of the layout is the same as on Windows.
+13. **Logo:** "The letter B": a B made of a page with a folded corner. The app icon is `app/src-tauri/icons/icon.svg`.
+
+## Behavior rules
+
+- Dragging within the server moves the file; dragging between the computer and the server copies it.
+- If the target has a file with the same name, the user is asked before it is overwritten.
+- When the connection is lost, the tab does not close; the state is shown and reconnecting is offered.
+- For accounts that cannot open a terminal (SFTP access only), the panel says why.
+
+## Not in the first version
+
+- FTP/FTPS, S3 and other kinds of storage
+- Direct transfer between two servers
+- Folder synchronization
+- Editing files inside the app
+
+## Technical risks
+
+| Risk | Why it matters | How to test it |
+|---|---|---|
+| Dragging a file from the server to Explorer or Finder | The file is not on disk yet; each platform needs its own native code | A small prototype on both platforms. If it fails, the second panel and the "İndir" (download) command are enough |
+| Folders with 10,000+ files | If the list stutters, the app feels slow | A list that draws only visible rows, with memory and scrolling measurements |
+| Different look on macOS | Tauri uses a different web engine there | Regular trials on a real Mac |
