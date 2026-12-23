@@ -73,3 +73,12 @@ The app is in English only.
 | Dragging a file from the server to Explorer or Finder | The file is not on disk yet; each platform needs its own native code | A small prototype on both platforms. If it fails, the second panel and the "Download" command are enough |
 | Folders with 10,000+ files | If the list stutters, the app feels slow | A list that draws only visible rows, with memory and scrolling measurements |
 | Different look on macOS | Tauri uses a different web engine there | Regular trials on a real Mac |
+
+## Open points (December 23, 2026)
+
+- Decision 12 (macOS window) is not built yet.
+- Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
+- Work started with Svelte; the user has not explicitly approved it.
+- A paused job keeps its place among the two jobs that run at the same time.
+- The trademark and the domain name have not been registered.
+- The prototype, the first measurements and the design sources are in a separate repository: `oktayd98/butterfile-prototype`.

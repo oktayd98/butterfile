@@ -1,64 +1,104 @@
 # Butterfile
 
-An SFTP file manager and terminal for Windows and macOS. The Windows version is in development; adding servers, browsing, moving, uploading and downloading files, and the terminal work. The app is in English only.
+Butterfile is a fast, lightweight SFTP file manager with a built-in terminal. Your server's files and its command line are in one window, over one SSH connection.
 
-**Download for Windows:** [Butterfile-setup-x64.exe](https://github.com/oktayd98/butterfile/releases/latest/download/Butterfile-setup-x64.exe). What has not been tested yet is in the [release notes](https://github.com/oktayd98/butterfile/releases/latest).
+![Butterfile with the computer's files on the left, the server's files on the right and a terminal below](docs/screenshot.png)
 
-## Setting up a new computer
+**[Download for Windows](https://github.com/oktayd98/butterfile/releases/latest/download/Butterfile-setup-x64.exe)** (64-bit, installs without administrator rights). The installer is not signed yet, so Windows may warn about an unknown publisher.
 
-1. Install Git, Rust and Node.js (on Windows: `winget install Git.Git`, `winget install Rustlang.Rustup` and `winget install OpenJS.NodeJS.LTS`).
-2. On Windows, install Visual Studio Build Tools with the "Desktop development with C++" option. Windows 11 comes with WebView2. On macOS, run `xcode-select --install` instead.
-3. Clone the repository into a folder with a short path, such as `C:\src\butterfile`. On long paths the Windows linker hits the 260-character limit.
-4. Install the Tauri command: `cargo install tauri-cli --version "^2" --locked`
-5. Download the UI packages: `npm install --prefix app`
-6. Run `cargo test` for the tests and `cargo tauri dev` to open the app. The first build takes a long time and uses a few GB.
+Butterfile is at an early stage. It works on Windows; the macOS version shares the same code but has not been built or tried yet. See [what is missing](#what-is-missing) before relying on it.
 
-To try the app without a real server, start it with its built-in demo server. In this mode settings and passwords are kept in memory only:
+## Features
 
-```powershell
+- **Files:** browse, upload, download, move, rename and delete. Folders with 50,000 files open and scroll smoothly.
+- **Drag and drop:** between your computer and the server, between folders on the server, and to and from Explorer.
+- **Terminal:** opens in the same window, on the same connection.
+- **Transfers:** a queue with progress, pause, cancel and retry. Nothing is overwritten without asking.
+- **Servers:** tabs for open connections, and colored groups so that you always see whether you are on production.
+- **Security:** log in with a password or an SSH key. Secrets are kept in Windows Credential Manager, never in the settings file. A new server's key needs your approval, and the connection stops if the key changes later.
+
+## What is missing
+
+- It was tried with one real server only: OpenSSH 9.0 on the same Windows 11 computer, with Ed25519 and RSA keys. Servers on Linux, servers over the internet, password logins to a real server, and Windows 10 have not been tried. Slow connections were only simulated.
+- There is no macOS version yet.
+- Deleting on the server is final; there is no trash. The app asks first.
+- Moving never merges folders that have the same name.
+- In the panel with your computer's files you cannot create, rename or delete, and it is refreshed with F5 only.
+- FTP, S3, folder synchronization and editing files inside the app are not part of the first version.
+
+## Contributing
+
+Bug reports, trials on servers we have not tried, and pull requests are welcome.
+
+- **Reporting a problem:** open an [issue](https://github.com/oktayd98/butterfile/issues) with the Butterfile and Windows versions, the server's software if you know it, what you did and what happened. Leave out passwords, private keys and server addresses.
+- **Proposing a feature:** open an issue before writing code. [docs/product.md](docs/product.md) describes the scope, the screen layout and the decisions already made.
+- **Sending a change:** fork the repository, make a branch from `master`, and open a pull request that says what changes and how you tested it. Keep one subject per pull request.
+
+A license has not been chosen yet.
+
+### Setting up
+
+You need Git, [Rust](https://rustup.rs) and [Node.js](https://nodejs.org) 22.12 or later.
+
+- **Windows:** `winget install Git.Git Rustlang.Rustup OpenJS.NodeJS.LTS`, and Visual Studio Build Tools with the "Desktop development with C++" option. WebView2 comes with Windows 11.
+- **macOS:** `xcode-select --install`
+
+Then:
+
+```sh
+git clone https://github.com/oktayd98/butterfile.git
+cd butterfile
+npm ci --prefix app
+cargo install tauri-cli --version "^2" --locked
 cargo tauri dev --features demo-server
 ```
 
-Release build (`target/release/butterfile.exe`):
+The last command opens the app with a built-in demo server, so you do not need a server of your own. In this mode settings and passwords are kept in memory only. Leave out `--features demo-server` to use your own servers. The first build takes a long time and uses a few GB.
 
-```powershell
-cargo tauri build --no-bundle
+On Windows, clone into a folder with a short path, such as `C:\src\butterfile`; on long paths the linker hits the 260-character limit.
+
+### Where things are
+
+| Folder | What it holds |
+|---|---|
+| `crates/butterfile-core` | Connection, SFTP, terminal, transfer queue, settings and password vault |
+| `crates/butterfile-dragout` | Dragging files out to Explorer |
+| `crates/butterfile-test-server` | In-memory SSH server for the tests and the demo; not part of the product |
+| `app/src-tauri` | The desktop shell ([Tauri 2](https://tauri.app)) that connects the core to the UI |
+| `app/src` | The UI ([Svelte 5](https://svelte.dev), TypeScript) |
+| `app/e2e` | Scripts that drive and measure the app in a real window |
+| `docs` | Product decisions, measurements and release notes |
+
+### Rules for the code
+
+- `butterfile-core` does not depend on Tauri or on the UI.
+- Passwords and passphrases go to the system's vault only: never to the settings file, never to a log.
+- The file list draws only the visible rows. Low memory use and smooth scrolling come first; [docs/measurements.md](docs/measurements.md) has the numbers.
+- Code, comments, documents, commit messages and on-screen text are in English.
+- `CLAUDE.md` holds the same kind of rules for AI assistants.
+
+### Before you open a pull request
+
+```sh
+cargo test
+npm run check --prefix app
 ```
 
-Windows installer (`target/release/bundle/nsis`). It installs for the current user without administrator rights. The first run downloads the NSIS packaging tool into `target/.tauri`:
+Add a test for what you change where you can. If you change the UI, also run the window tests that touch it. They work on Windows, need the demo build, and must run one at a time. The second argument is a folder for screenshots:
 
-```powershell
-cargo tauri build --bundles nsis
+```sh
+cargo tauri build --no-bundle --features demo-server
+node app/e2e/ui.mjs . target/shots
 ```
 
-To publish a release, set the version in `app/src-tauri/tauri.conf.json`, write `docs/releases/v<version>.md`, and push the tag `v<version>`. GitHub then builds the installer and publishes it (`.github/workflows/release.yml`).
+`app/e2e/reconnect.mjs` also needs `cargo build --release -p butterfile-test-server`. To test against a real server, see the first lines of `crates/butterfile-core/tests/openssh.rs` and `app/e2e/openssh.mjs`.
 
-Saved servers and approved host keys are in `%APPDATA%\app.butterfile\settings.json`; passwords are in Windows Credential Manager. The project has not been built or tried on macOS yet.
+### Building and releasing
 
-## What is where
+`cargo tauri build --bundles nsis` makes the Windows installer in `target/release/bundle/nsis`. The first run downloads the NSIS packaging tool into `target/.tauri`.
 
-- `CLAUDE.md`: project rules for Claude
-- `docs/product.md`: scope, screen layout and decisions
-- `docs/measurements.md`: memory and speed measurements
-- `crates/butterfile-core`: connection, SFTP, terminal, transfer queue, local folders, settings and password vault. Does not depend on Tauri
-- `crates/butterfile-dragout`: dragging to Explorer
-- `crates/butterfile-test-server`: in-memory demo server; not part of the product
-- `app/src-tauri`: Tauri shell, `app/src`: Svelte UI
-- `app/e2e`: scripts that drive and measure the app in a real window
+To publish a release, a maintainer sets the version in `app/src-tauri/tauri.conf.json`, writes `docs/releases/v<version>.md`, and pushes the tag `v<version>`. GitHub then builds the installer and publishes it.
 
-The prototype, the first measurements and the design sources are in a separate repository: `oktayd98/butterfile-prototype`.
+## Where your data is
 
-## Open points (December 23, 2026)
-
-- All decisions in `docs/product.md` are approved. Decision 12 (macOS window) is not built yet.
-- Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
-- Work started with Svelte; the user has not explicitly approved it.
-- Moving within the server never merges folders with the same name; it stops before moving anything.
-- The installer is not signed, so Windows is expected to warn about it when it is downloaded from the internet. Installing with it works on Windows 11.
-- Deleting on the server is final; there is no trash. The app always asks first.
-- Creating, renaming and deleting work on the server only, not in the panel with the computer's files.
-- A paused job keeps its place among the two jobs that run at the same time.
-- The panel with the computer's files does not follow changes made by other apps; F5 refreshes it.
-- A real server was tried only on the same computer: OpenSSH 9.0 from Git for Windows, logging in with Ed25519 and RSA keys. A distant server, a password login on OpenSSH and OpenSSH on Linux have not been tried; slow links were only simulated.
-  To run these tests against another server, see the first lines of `crates/butterfile-core/tests/openssh.rs` and `app/e2e/openssh.mjs`.
-- The trademark and the domain name have not been registered.
+Saved servers and approved server keys are in `%APPDATA%\app.butterfile\settings.json`. Passwords are in Windows Credential Manager.
