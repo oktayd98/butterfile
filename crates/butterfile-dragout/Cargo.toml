@@ -26,5 +26,20 @@ windows = { version = "0.62", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Same versions as Tauri 2.13.
+block2 = "0.6"
+futures-util.workspace = true
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std", "block2",
+  "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSFilePromiseProvider", "NSGraphicsContext", "NSImage",
+  "NSPasteboard", "NSResponder", "NSView", "NSWindow", "NSWorkspace",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std", "block2",
+  "NSArray", "NSError", "NSGeometry", "NSObject", "NSOperation", "NSProcessInfo", "NSString", "NSURL",
+] }
+
 [dev-dependencies]
 butterfile-test-server.workspace = true

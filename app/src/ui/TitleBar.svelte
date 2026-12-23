@@ -3,21 +3,27 @@
   import { onMount } from "svelte";
   import { colorOf } from "../lib/colors";
   import { last } from "../lib/format";
+  import { MAC } from "../lib/keys";
   import { store } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
   import Warning from "./Warning.svelte";
 
   const appWindow = getCurrentWindow();
   let maximized = $state(false);
+  let fullscreen = $state(false);
   onMount(() => {
-    const read = async () => (maximized = await appWindow.isMaximized());
+    const read = async () => {
+      if (MAC) fullscreen = await appWindow.isFullscreen();
+      else maximized = await appWindow.isMaximized();
+    };
     void read();
     addEventListener("resize", read);
     return () => removeEventListener("resize", read);
   });
 </script>
 
-<header data-tauri-drag-region>
+<!-- On macOS the system draws its window buttons over the left end of this row. -->
+<header class={{ mac: MAC && !fullscreen }} data-tauri-drag-region>
   <nav aria-label="Tabs">
     {#each store.tabs as tab (tab.id)}
       {const active = $derived(tab === store.tab)}
@@ -35,17 +41,18 @@
     {/each}
     <button class="h add" onclick={() => (store.dialog = { server: null })} aria-label="Add server" title="Add server"><Icon name="plus" /></button>
   </nav>
-  <div class="window">
+  {#if !MAC}<div class="window">
     <button class="h" onclick={() => appWindow.minimize()} aria-label="Minimize"><Icon name="minimize" size={14} /></button>
     <button class="h" onclick={() => appWindow.toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"}>
       <Icon name={maximized ? "restore" : "maximize"} size={14} />
     </button>
     <button class="quit" onclick={() => appWindow.close()} aria-label="Close"><Icon name="close" size={16} /></button>
-  </div>
+  </div>{/if}
 </header>
 
 <style>
   header { display: flex; align-items: flex-end; height: 42px; flex: none; padding-left: 8px; background: var(--deep); border-bottom: 2px solid var(--fill); }
+  .mac { padding-left: 84px; }
   nav { display: flex; gap: 4px; min-width: 0; }
   .tab { display: flex; align-items: center; height: 34px; width: 188px; min-width: 60px; flex: 0 1 188px; border-radius: 8px 8px 0 0; color: #c3c5cc; }
   .tab:hover { background: #24262b; }

@@ -21,5 +21,8 @@ rand.workspace = true
 # Same version as Tauri 2.13, so that a second copy of `windows` is not compiled.
 windows = { version = "0.62", features = ["Win32_Storage_FileSystem"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+unicode-normalization = "0.1"
+
 [dev-dependencies]
 butterfile-test-server.workspace = true

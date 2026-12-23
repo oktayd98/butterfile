@@ -3,6 +3,7 @@
   import { DIR } from "../lib/api";
   import { drag } from "../lib/drag.svelte";
   import { date, last, permissions, size } from "../lib/format";
+  import { MAC, mod, secondary } from "../lib/keys";
   import { store, type Pane, type Tab } from "../lib/state.svelte";
   import type { SortKey } from "../lib/view";
   import Menu from "./Menu.svelte";
@@ -172,11 +173,11 @@
     pane.selected = selected;
   }
 
-  function select(row: number, event: { shiftKey: boolean; ctrlKey: boolean }) {
+  function select(row: number, extend = false, toggle = false) {
     cursor = row;
-    if (event.shiftKey) return range(anchor, row);
+    if (extend) return range(anchor, row);
     anchor = row;
-    if (event.ctrlKey) {
+    if (toggle) {
       const next = new Set(pane.selected);
       const i = pane.rows[row];
       if (!next.delete(i)) next.add(i);
@@ -195,7 +196,7 @@
     const row = pane.rows.findIndex((i) => pane.data.names[i] === pane.reveal);
     if (row < 0) return;
     pane.reveal = null;
-    select(row, { shiftKey: false, ctrlKey: false });
+    select(row);
     scrollTo(row);
   }
 
@@ -212,9 +213,17 @@
       ArrowDown: cursor + 1, ArrowUp: cursor - 1, PageDown: cursor + page, PageUp: cursor - page, Home: 0, End: end,
     };
     if (event.altKey) return;
+    // As in Finder: Command with an arrow opens or goes up, and with Backspace it deletes.
+    if (MAC && event.metaKey && ["ArrowUp", "ArrowDown", "Backspace"].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === "ArrowUp") pane.up();
+      else if (event.key === "ArrowDown") enter(cursor);
+      else if (!local) store.askRemove(pane as Tab);
+      return;
+    }
     if (event.key in moves && end >= 0) {
       const row = Math.max(0, Math.min(end, pane.selected.size ? moves[event.key] : cursor));
-      select(row, { shiftKey: event.shiftKey, ctrlKey: false });
+      select(row, event.shiftKey);
       scrollTo(row);
     } else if (event.key === "Enter") enter(cursor);
     else if (event.key === "Backspace") pane.up();
@@ -225,7 +234,7 @@
       endArea();
       pane.selected = kept;
     }
-    else if (event.key.toLowerCase() === "a" && event.ctrlKey) pane.selected = new Set(pane.rows);
+    else if (event.key.toLowerCase() === "a" && mod(event)) pane.selected = new Set(pane.rows);
     else return;
     event.preventDefault();
   }
@@ -289,15 +298,15 @@
   function down(event: PointerEvent) {
     const { clientX: x, clientY: y } = event;
     // The scroll bar belongs to the browser.
-    if (event.button !== 0 || x >= list.getBoundingClientRect().left + list.clientWidth) return;
+    if (event.button !== 0 || secondary(event) || x >= list.getBoundingClientRect().left + list.clientWidth) return;
     const row = rowAt(x, y);
-    const adds = event.ctrlKey || event.shiftKey;
+    const adds = mod(event) || event.shiftKey;
     press = { x, y, area: !grabs(row, x), kept: adds ? pane.selected : new Set() };
     if (row < 0) {
       if (!adds) pane.selected = new Set();
     } else if (adds || !pane.selected.has(pane.rows[row])) {
       // Pressing a selected row keeps the selection, so that several items can be dragged.
-      select(row, event);
+      select(row, event.shiftKey, mod(event));
     }
     list.setPointerCapture(event.pointerId);
   }
@@ -341,7 +350,7 @@
     press = null;
     if (drag.source) return drag.drop();
     const row = rowAt(event.clientX, event.clientY);
-    if (row >= 0 && !event.ctrlKey && !event.shiftKey) select(row, event);
+    if (row >= 0 && !mod(event) && !event.shiftKey) select(row);
   }
 
   // --- Menu ---
@@ -349,7 +358,7 @@
     const row = rowAt(event.clientX, event.clientY);
     if (!pane.path || (row < 0 && local)) return;
     if (row < 0) pane.selected = new Set();
-    else if (!pane.selected.has(pane.rows[row])) select(row, { shiftKey: false, ctrlKey: false });
+    else if (!pane.selected.has(pane.rows[row])) select(row);
     const { clientX: x, clientY: y } = event;
     const folder = local ? store.tab?.path : await store.downloadFolder().catch(() => null);
     menu = { x, y, to: folder ? (local ? last(folder) : store.computer.title(folder)) : "", onRow: row >= 0 };

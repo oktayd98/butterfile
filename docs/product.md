@@ -76,8 +76,8 @@ The app is in English only.
 
 ## Open points (December 23, 2026)
 
-- Decision 12 (macOS window) is not built yet.
-- Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
+- Decision 12 (macOS window) is built but has not been seen on a real Mac.
+- Tauri 2 is approved. Dragging to Finder on macOS is written but has not been tried with a mouse; if it fails, the decision is reviewed.
 - Work started with Svelte; the user has not explicitly approved it.
 - A paused job keeps its place among the two jobs that run at the same time.
 - The trademark and the domain name have not been registered.

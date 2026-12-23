@@ -9,9 +9,10 @@
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
 body {
-  background: var(--bg); color: var(--ink); overflow: hidden; user-select: none; cursor: default;
+  background: var(--bg); color: var(--ink); overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default;
   font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
+input { -webkit-user-select: text; user-select: text; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 button:disabled { color: var(--dim); }

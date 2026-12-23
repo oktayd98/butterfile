@@ -111,7 +111,7 @@ export class Computer extends Pane {
     ];
     this.#top = [
       ...named.flatMap(([name, path]) => (path ? [{ name, path }] : [])),
-      ...places.roots.map((path) => ({ name: path, path })),
+      ...places.roots.map((path) => ({ name: last(path), path })),
     ];
   }
 

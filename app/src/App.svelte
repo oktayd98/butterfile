@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { drag } from "./lib/drag.svelte";
   import { count, items, size } from "./lib/format";
+  import { MAC, mod } from "./lib/keys";
   import { DIR, store } from "./lib/state.svelte";
   import BottomPanel from "./ui/BottomPanel.svelte";
   import ComputerPane from "./ui/ComputerPane.svelte";
@@ -23,7 +24,9 @@
     const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
       if (payload.type === "leave") return drag.end();
       if (!store.online) return;
-      drag.enter(payload.position.x / devicePixelRatio, payload.position.y / devicePixelRatio);
+      // Tauri calls these physical pixels, but on macOS they are logical already.
+      const scale = MAC ? 1 : devicePixelRatio;
+      drag.enter(payload.position.x / scale, payload.position.y / scale);
       if (payload.type === "drop") drag.receive(payload.paths);
     });
     return () => void stop.then((off) => off());
@@ -45,16 +48,17 @@
     if (event.ctrlKey && !event.altKey && key === "tab" && store.tabs.length) {
       const at = store.tabs.indexOf(tab!) + (event.shiftKey ? -1 : 1);
       store.tab = store.tabs.at(at % store.tabs.length)!;
-    } else if (event.ctrlKey && key === "j" && tab) store.panel = !store.panel;
-    else if (event.ctrlKey && key === "b" && tab && !inTerminal) store.toggleComputer();
-    else if (inTerminal) return;
-    else if (event.ctrlKey && event.shiftKey && key === "n" && tab) store.askFolder(tab);
-    else if (event.ctrlKey && key === "t" && tab) void store.newTab(tab.server);
-    else if (event.ctrlKey && key === "w" && tab) store.closeTab(tab);
-    else if (event.ctrlKey && key === "f") document.getElementById("search")?.focus();
-    else if (event.altKey && key === "arrowleft" && tab) store.step(tab, -1);
-    else if (event.altKey && key === "arrowright" && tab) store.step(tab, 1);
-    else if (key === "f5" || (event.ctrlKey && key === "r")) {
+    } else if (mod(event) && key === "j" && tab) store.panel = !store.panel;
+    else if (mod(event) && key === "b" && tab && (!inTerminal || MAC)) store.toggleComputer();
+    // The shell needs Ctrl and Alt, but never Command.
+    else if (inTerminal && !event.metaKey) return;
+    else if (mod(event) && event.shiftKey && key === "n" && tab) store.askFolder(tab);
+    else if (mod(event) && key === "t" && tab) void store.newTab(tab.server);
+    else if (mod(event) && key === "w" && tab) store.closeTab(tab);
+    else if (mod(event) && key === "f") document.getElementById("search")?.focus();
+    else if ((MAC ? event.metaKey && key === "[" : event.altKey && key === "arrowleft") && tab) store.step(tab, -1);
+    else if ((MAC ? event.metaKey && key === "]" : event.altKey && key === "arrowright") && tab) store.step(tab, 1);
+    else if (key === "f5" || (mod(event) && key === "r")) {
       if (tab && store.online) void store.load(tab, true);
       if (tab && store.computerShown) void store.computer.load(true);
     } else return;

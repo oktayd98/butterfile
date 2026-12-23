@@ -481,6 +481,15 @@ struct PlannedFile {
 }
 
 /// Folders and files found on this computer, with the remote path each one will get.
+/// macOS programs often store "ü" as "u" and a separate accent. On a server that is a different name
+/// that looks the same, so the usual form is sent instead.
+fn remote_name(name: &str) -> String {
+    #[cfg(target_os = "macos")]
+    return unicode_normalization::UnicodeNormalization::nfc(name).collect();
+    #[cfg(not(target_os = "macos"))]
+    name.to_owned()
+}
+
 #[derive(Default)]
 struct Scan {
     dirs: Vec<String>,
@@ -489,7 +498,7 @@ struct Scan {
 
 fn scan(sources: &[PathBuf], to: &str) -> std::io::Result<Scan> {
     fn visit(found: &mut Scan, local: PathBuf, dir: &str) -> std::io::Result<()> {
-        let name = local.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy().into_owned();
+        let name = remote_name(&local.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy());
         let remote = join_remote(dir, &name);
         let meta = std::fs::metadata(&local)?;
         if meta.is_dir() {
@@ -570,7 +579,7 @@ async fn plan_upload(sftp: &Sftp, sources: Vec<PathBuf>, to: String) -> Result<P
 
 /// Picks the local path for a remote name. Two remote names can become the same local name, because
 /// some characters are replaced and Windows and macOS ignore case; the later one gets a number.
-fn place(dir: &Path, name: &str, used: &mut HashSet<String>) -> PathBuf {
+pub fn place(dir: &Path, name: &str, used: &mut HashSet<String>) -> PathBuf {
     let name = if cfg!(windows) { crate::windows_safe_name(name) } else { name.to_owned() };
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),

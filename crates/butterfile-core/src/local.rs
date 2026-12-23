@@ -41,12 +41,20 @@ fn is_hidden(_: &str, meta: &std::fs::Metadata) -> bool {
     meta.file_attributes() & HIDDEN != 0
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn is_hidden(name: &str, meta: &std::fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    /// Set on folders such as `/usr` and `~/Library`.
+    const HIDDEN: u32 = 0x8000;
+    name.starts_with('.') || meta.st_flags() & HIDDEN != 0
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn is_hidden(name: &str, _: &std::fs::Metadata) -> bool {
     name.starts_with('.')
 }
 
-/// The top folders of this computer: drives on Windows, `/` elsewhere.
+/// The top folders of this computer: drives on Windows; `/` and other mounted disks on macOS.
 pub fn local_roots() -> Vec<PathBuf> {
     #[cfg(windows)]
     {
@@ -58,6 +66,12 @@ pub fn local_roots() -> Vec<PathBuf> {
     }
     #[cfg(not(windows))]
     {
-        vec!["/".into()]
+        let mut roots = vec![PathBuf::from("/")];
+        // The start-up disk is here too, as a link to `/`.
+        let disks = std::fs::read_dir("/Volumes").into_iter().flatten().flatten();
+        roots.extend(disks.filter(|d| d.file_type().is_ok_and(|t| t.is_dir())).map(|d| d.path()).filter(|path| {
+            path.file_name().is_some_and(|name| !name.to_string_lossy().starts_with('.'))
+        }));
+        roots
     }
 }

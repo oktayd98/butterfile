@@ -20,5 +20,5 @@ pub use names::{sort_key, windows_safe_name};
 pub use sftp::{Entry, EntryKind, RemoteFile, Sftp, WalkItem, child_path, join_remote};
 pub use store::{Group, KnownHost, Login, Server, Settings, Store, StoredHostKeys, new_id};
 pub use terminal::{Terminal, TerminalOutput};
-pub use transfer::{Direction, Transfer, TransferState, Transfers};
+pub use transfer::{Direction, Transfer, TransferState, Transfers, place};
 pub use vault::Vault;

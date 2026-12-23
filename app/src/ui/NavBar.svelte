@@ -1,6 +1,7 @@
 <script lang="ts">
   import { drag } from "../lib/drag.svelte";
   import { COMPUTER } from "../lib/format";
+  import { keys } from "../lib/keys";
   import { store } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
@@ -23,8 +24,8 @@
 </script>
 
 <div class="bar">
-  <button class="h tool" onclick={() => tab && store.step(tab, -1)} disabled={!store.online || !tab?.at} aria-label="Back" title="Back (Alt+Left)"><Icon name="back" /></button>
-  <button class="h tool" onclick={() => tab && store.step(tab, 1)} disabled={!store.online || !tab || tab.at >= tab.history.length - 1} aria-label="Forward" title="Forward (Alt+Right)"><Icon name="forward" /></button>
+  <button class="h tool" onclick={() => tab && store.step(tab, -1)} disabled={!store.online || !tab?.at} aria-label="Back" title={keys("Back (Alt+Left)")}><Icon name="back" /></button>
+  <button class="h tool" onclick={() => tab && store.step(tab, 1)} disabled={!store.online || !tab || tab.at >= tab.history.length - 1} aria-label="Forward" title={keys("Forward (Alt+Right)")}><Icon name="forward" /></button>
   <button class="h tool" onclick={() => tab && store.load(tab, true)} disabled={!store.online} aria-label="Refresh" title="Refresh (F5)"><Icon name="reload" /></button>
   <div class="path" bind:this={path}>
     {#if tab}
@@ -38,12 +39,12 @@
   <label class={{ disabled: !tab }}>
     <Icon name="search" size={14} />
     {#if tab}
-      <input id="search" aria-label="Search this folder" placeholder="Search this folder" title="Search (Ctrl+F)" bind:value={tab.query}
+      <input id="search" aria-label="Search this folder" placeholder="Search this folder" title={keys("Search (Ctrl+F)")} bind:value={tab.query}
         oninput={() => (tab.scrollTop = 0)} onkeydown={(e) => e.key === "Escape" && (tab.query = "")} />
     {:else}<input aria-label="Search this folder" placeholder="Search this folder" disabled />{/if}
   </label>
-  <button class={["h panel", { on: store.computerShown && tab }]} onclick={() => store.toggleComputer()} disabled={!tab} aria-pressed={store.computerShown} title="Files on this computer (Ctrl+B)"><Icon name="computer" />{COMPUTER}</button>
-  <button class={["h panel", { on: store.panel && tab }]} onclick={() => (store.panel = !store.panel)} disabled={!tab} aria-pressed={store.panel} title="Bottom panel (Ctrl+J)"><Icon name="terminal" />Terminal</button>
+  <button class={["h panel", { on: store.computerShown && tab }]} onclick={() => store.toggleComputer()} disabled={!tab} aria-pressed={store.computerShown} title={keys("Files on this computer (Ctrl+B)")}><Icon name="computer" />{COMPUTER}</button>
+  <button class={["h panel", { on: store.panel && tab }]} onclick={() => (store.panel = !store.panel)} disabled={!tab} aria-pressed={store.panel} title={keys("Bottom panel (Ctrl+J)")}><Icon name="terminal" />Terminal</button>
 </div>
 
 <style>

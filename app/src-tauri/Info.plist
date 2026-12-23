@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Butterfile shows this folder in the panel with the files of your Mac.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Butterfile shows this folder in the panel with the files of your Mac.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Butterfile saves downloaded files here.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Butterfile shows this drive in the panel with the files of your Mac.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Butterfile shows this drive in the panel with the files of your Mac.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Butterfile connects to the servers you add, also when they are in your local network.</string>
+</dict>
+</plist>

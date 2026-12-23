@@ -4,6 +4,7 @@
   import "@xterm/xterm/css/xterm.css";
   import { onMount } from "svelte";
   import { api, failure } from "../lib/api";
+  import { MAC } from "../lib/keys";
   import { store, type Tab } from "../lib/state.svelte";
 
   let { tab, visible }: { tab: Tab; visible: boolean } = $props();
@@ -75,7 +76,10 @@
     term.onData((data) => id !== null && void api.writeTerminal(id, data).catch(() => {}));
     term.onResize(({ cols, rows }) => id !== null && void api.resizeTerminal(id, cols, rows).catch(() => {}));
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type !== "keydown" || !event.ctrlKey) return true;
+      if (event.type !== "keydown") return true;
+      // Command never reaches the shell; copying and pasting are done by the Edit menu.
+      if (MAC) return !((event.metaKey && event.key !== "a") || (event.ctrlKey && event.key === "Tab"));
+      if (!event.ctrlKey) return true;
       const key = event.key.toLowerCase();
       // Ctrl+C copies when there is a selection, otherwise it sends an interrupt to the shell.
       if (key === "c" && term.hasSelection()) {

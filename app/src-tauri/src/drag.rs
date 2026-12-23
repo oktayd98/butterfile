@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use butterfile_core::{Entry, EntryKind, join_remote};
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
+use tauri::Manager;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::session::{Answer, App, Failure};
@@ -10,8 +12,7 @@ fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("failed", error.to_string())
 }
 
-/// Progress of the file Explorer is reading. Explorer does the work; it cannot be stopped from
-/// here.
+/// Progress of the file that goes to Explorer or Finder. It cannot be stopped from here.
 #[derive(Clone, Default, Serialize)]
 struct DragProgress {
     id: u64,
@@ -31,7 +32,7 @@ pub struct Dragged {
     modified: u32,
 }
 
-/// Drags the selected remote items to Explorer. Must be called while the mouse button is down.
+/// Drags the selected remote items to Explorer or Finder. Must be called while the mouse button is down.
 #[tauri::command]
 pub async fn start_drag(
     handle: AppHandle,
@@ -40,7 +41,7 @@ pub async fn start_drag(
     from: String,
     items: Vec<Dragged>,
 ) -> Answer<()> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         use butterfile_dragout::{DragEvent, DragFile, prepare};
 
@@ -85,11 +86,26 @@ pub async fn start_drag(
         });
         let drag = prepare(sftp, files, on_event).await.map_err(failed)?;
         let (tx, rx) = tokio::sync::oneshot::channel();
-        handle.run_on_main_thread(move || drop(tx.send(drag.run()))).map_err(failed)?;
-        rx.await.map_err(failed)?.map_err(failed)?;
+        #[cfg(windows)]
+        let run = move || drag.run();
+        #[cfg(target_os = "macos")]
+        let run = {
+            let window = handle.get_webview_window("main").ok_or_else(|| failed("the window is closed"))?;
+            move || {
+                let view = window.ns_view().map_err(|e| e.to_string())?;
+                // Alive as long as the window, and this runs on the main thread.
+                drag.run(unsafe { &*view.cast() }).map_err(str::to_owned)
+            }
+        };
+        handle.run_on_main_thread(move || drop(tx.send(run()))).map_err(failed)?;
+        let outcome = rx.await.map_err(failed)?.map_err(failed)?;
+        // On macOS the drag has only started by now.
+        #[cfg(target_os = "macos")]
+        let outcome = outcome.await.map_err(failed)?;
+        let _ = outcome;
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (handle, app, server, from);
         let _ = items.iter().map(|i| (&i.name, i.is_dir, i.size, i.modified)).count();

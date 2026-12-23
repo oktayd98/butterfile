@@ -4,23 +4,26 @@ Butterfile is a fast, lightweight SFTP file manager with a built-in terminal. Yo
 
 ![Butterfile with the computer's files on the left, the server's files on the right and a terminal below](docs/screenshot.png)
 
-**[Download for Windows](https://github.com/oktayd98/butterfile/releases/latest/download/Butterfile-setup-x64.exe)** (64-bit, installs without administrator rights). The installer is not signed yet, so Windows may warn about an unknown publisher.
+- **[Download for Windows](https://github.com/oktayd98/butterfile/releases/latest/download/Butterfile-setup-x64.exe)** (64-bit, installs without administrator rights)
+- **[Download for macOS](https://github.com/oktayd98/butterfile/releases/latest/download/Butterfile-macos.dmg)** (macOS 14 or later, Apple silicon and Intel)
 
-Butterfile is at an early stage. It works on Windows; the macOS version shares the same code but has not been built or tried yet. See [what is missing](#what-is-missing) before relying on it.
+Neither is signed with a paid certificate yet, so both systems warn when you open it the first time. On Windows, click **More info**, then **Run anyway**. On macOS, try to open the app once, then go to System Settings, Privacy & Security, and click **Open Anyway**.
+
+Butterfile is at an early stage. It works on Windows. The macOS version shares the same code, but nobody has used its window yet. See [what is missing](#what-is-missing) before relying on it.
 
 ## Features
 
 - **Files:** browse, upload, download, move, rename and delete. Folders with 50,000 files open and scroll smoothly.
-- **Drag and drop:** between your computer and the server, between folders on the server, and to and from Explorer.
+- **Drag and drop:** between your computer and the server, between folders on the server, and to and from Explorer or Finder.
 - **Terminal:** opens in the same window, on the same connection.
 - **Transfers:** a queue with progress, pause, cancel and retry. Nothing is overwritten without asking.
 - **Servers:** tabs for open connections, and colored groups so that you always see whether you are on production.
-- **Security:** log in with a password or an SSH key. Secrets are kept in Windows Credential Manager, never in the settings file. A new server's key needs your approval, and the connection stops if the key changes later.
+- **Security:** log in with a password or an SSH key. Secrets are kept in Windows Credential Manager or the macOS Keychain, never in the settings file. A new server's key needs your approval, and the connection stops if the key changes later.
 
 ## What is missing
 
 - It was tried with one real server only: OpenSSH 9.0 on the same Windows 11 computer, with Ed25519 and RSA keys. Servers on Linux, servers over the internet, password logins to a real server, and Windows 10 have not been tried. Slow connections were only simulated.
-- There is no macOS version yet.
+- The macOS version was built and its connection and transfer tests passed on GitHub's Macs, but its window, dragging to and from Finder, the Keychain and Macs with Intel have not been tried.
 - Deleting on the server is final; there is no trash. The app asks first.
 - Moving never merges folders that have the same name.
 - In the panel with your computer's files you cannot create, rename or delete, and it is refreshed with F5 only.
@@ -30,7 +33,7 @@ Butterfile is at an early stage. It works on Windows; the macOS version shares t
 
 Bug reports, trials on servers we have not tried, and pull requests are welcome.
 
-- **Reporting a problem:** open an [issue](https://github.com/oktayd98/butterfile/issues) with the Butterfile and Windows versions, the server's software if you know it, what you did and what happened. Leave out passwords, private keys and server addresses.
+- **Reporting a problem:** open an [issue](https://github.com/oktayd98/butterfile/issues) with the versions of Butterfile and of Windows or macOS, the server's software if you know it, what you did and what happened. Leave out passwords, private keys and server addresses.
 - **Proposing a feature:** open an issue before writing code. [docs/product.md](docs/product.md) describes the scope, the screen layout and the decisions already made.
 - **Sending a change:** fork the repository, make a branch from `master`, and open a pull request that says what changes and how you tested it. Keep one subject per pull request.
 
@@ -62,7 +65,7 @@ On Windows, clone into a folder with a short path, such as `C:\src\butterfile`; 
 | Folder | What it holds |
 |---|---|
 | `crates/butterfile-core` | Connection, SFTP, terminal, transfer queue, settings and password vault |
-| `crates/butterfile-dragout` | Dragging files out to Explorer |
+| `crates/butterfile-dragout` | Dragging files out to Explorer and Finder |
 | `crates/butterfile-test-server` | In-memory SSH server for the tests and the demo; not part of the product |
 | `app/src-tauri` | The desktop shell ([Tauri 2](https://tauri.app)) that connects the core to the UI |
 | `app/src` | The UI ([Svelte 5](https://svelte.dev), TypeScript) |
@@ -84,7 +87,7 @@ cargo test
 npm run check --prefix app
 ```
 
-Add a test for what you change where you can. If you change the UI, also run the window tests that touch it. They work on Windows, need the demo build, and must run one at a time. The second argument is a folder for screenshots:
+Add a test for what you change where you can. If you change the UI, also run the window tests that touch it. They work on Windows only, need the demo build, and must run one at a time. The second argument is a folder for screenshots:
 
 ```sh
 cargo tauri build --no-bundle --features demo-server
@@ -95,13 +98,13 @@ node app/e2e/ui.mjs . target/shots
 
 ### Building and releasing
 
-`cargo tauri build --bundles nsis` makes the Windows installer in `target/release/bundle/nsis`. The first run downloads the NSIS packaging tool into `target/.tauri`.
+`cargo tauri build --bundles nsis` makes the Windows installer in `target/release/bundle/nsis`. The first run downloads the NSIS packaging tool into `target/.tauri`. On a Mac, `cargo tauri build --bundles dmg` makes the disk image; add `--target universal-apple-darwin` for both processor types.
 
-To publish a release, a maintainer sets the version in `app/src-tauri/tauri.conf.json`, writes `docs/releases/v<version>.md`, and pushes the tag `v<version>`. GitHub then builds the installer and publishes it.
+To publish a release, a maintainer sets the version in `app/src-tauri/tauri.conf.json`, writes `docs/releases/v<version>.md`, and pushes the tag `v<version>`. GitHub then builds both versions and publishes them together. A version such as `0.3.0-beta.1` becomes a trial release, which the download links do not lead to.
 
 ## Where your data is
 
-Saved servers and approved server keys are in `%APPDATA%\app.butterfile\settings.json`. Passwords are in Windows Credential Manager.
+Saved servers and approved server keys are in `%APPDATA%\app.butterfile\settings.json` on Windows and in `~/Library/Application Support/app.butterfile/settings.json` on macOS. Passwords are in Windows Credential Manager or the macOS Keychain.
 
 ## License
 

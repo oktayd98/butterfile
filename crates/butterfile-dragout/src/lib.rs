@@ -1,11 +1,13 @@
-//! Drags remote files to Windows Explorer without downloading them to disk first.
-//!
-//! The macOS counterpart (`NSFilePromiseProvider`) is not written yet.
+//! Drags remote files to Windows Explorer or Finder without downloading them to disk first.
 
 use std::sync::Arc;
 
 use butterfile_core::Entry;
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use self::macos::{PreparedDrag, prepare};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

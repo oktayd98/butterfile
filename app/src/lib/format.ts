@@ -1,9 +1,11 @@
+import { MAC } from "./keys";
+
 // Year first, so that day and month cannot be mixed up.
 const dates = new Intl.DateTimeFormat("sv-SE", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
 /** What this computer is called in the UI. */
-export const COMPUTER = navigator.userAgent.includes("Mac") ? "This Mac" : "My computer";
+export const COMPUTER = MAC ? "This Mac" : "My computer";
 const numbers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 export const date = (seconds: number) => (seconds ? dates.format(seconds * 1000) : "");
@@ -26,8 +28,11 @@ export function permissions(mode: number): string {
   return text;
 }
 
-/** Search ignores case and the ı/i difference: typing "index" also finds INDEX. */
-export const fold = (text: string) => text.toLowerCase().replaceAll("ı", "i").replaceAll("\u0307", "");
+/**
+ * Search ignores case and the ı/i difference: typing "index" also finds INDEX. macOS may store "ü" as
+ * two characters, which must still match the one that is typed.
+ */
+export const fold = (text: string) => (MAC ? text.normalize("NFC") : text).toLowerCase().replaceAll("ı", "i").replaceAll("\u0307", "");
 
 export const join = (dir: string, name: string) => (dir.endsWith("/") ? dir + name : `${dir}/${name}`);
 export const parent = (path: string) => path.replace(/\/[^/]*$/, "") || "/";

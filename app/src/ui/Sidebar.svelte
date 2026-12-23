@@ -2,6 +2,7 @@
   import type { Group, Server } from "../lib/api";
   import { colorOf } from "../lib/colors";
   import { drag } from "../lib/drag.svelte";
+  import { mod, secondary } from "../lib/keys";
   import { store } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
   import Menu from "./Menu.svelte";
@@ -32,7 +33,7 @@
 
   function down(event: PointerEvent, server: Server, group: string) {
     dragged = false;
-    if (event.button === 0) press = { server, group, x: event.clientX, y: event.clientY };
+    if (event.button === 0 && !secondary(event)) press = { server, group, x: event.clientX, y: event.clientY };
   }
   function moved(event: PointerEvent) {
     if (!press) return;
@@ -63,7 +64,7 @@
   {const state = $derived(store.links[server.id]?.state)}
   {const tabs = $derived(store.tabs.filter((t) => t.server === server.id).length)}
   <button class={["h server", { known: state, current: store.tab?.server === server.id }]} style:--tint={tint}
-    title="{server.user}@{server.host}" onclick={(e) => !dragged && (e.ctrlKey ? store.newTab(server.id) : store.openServer(server.id))}
+    title="{server.user}@{server.host}" onclick={(e) => !dragged && (mod(e) ? store.newTab(server.id) : store.openServer(server.id))}
     oncontextmenu={(e) => openMenu(e, { server })}
     onpointerdown={(e) => down(e, server, group)} onpointermove={moved} onpointerup={released} onpointercancel={end}>
     <span class="name">{server.name}</span>
