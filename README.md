@@ -23,7 +23,7 @@ Butterfile is at an early stage. It works on Windows. The macOS version shares t
 ## What is missing
 
 - It was tried with one real server only: OpenSSH 9.0 on the same Windows 11 computer, with Ed25519 and RSA keys. Servers on Linux, servers over the internet, password logins to a real server, and Windows 10 have not been tried. Slow connections were only simulated.
-- The macOS version was built and its connection and transfer tests passed on GitHub's Macs, but its window, dragging to and from Finder, the Keychain and Macs with Intel have not been tried.
+- The macOS version was built and its connection and transfer tests passed on GitHub's Macs, but its window, dragging to and from Finder and the Keychain have not been tried.
 - Deleting on the server is final; there is no trash. The app asks first.
 - Moving never merges folders that have the same name.
 - In the panel with your computer's files you cannot create, rename or delete, and it is refreshed with F5 only.

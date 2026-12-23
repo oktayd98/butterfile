@@ -48,7 +48,9 @@ jobs:
           if-no-files-found: error
 
   macos:
-    runs-on: macos-26
+    # The file works on both processor types wherever it is built. GitHub often has no Apple silicon
+    # machine free, and then cancels the job.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - *checkout
