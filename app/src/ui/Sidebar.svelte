@@ -3,6 +3,7 @@
   import { colorOf } from "../lib/colors";
   import { store } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
+  import Menu from "./Menu.svelte";
 
   let menu = $state<{ server: Server; x: number; y: number } | null>(null);
   let deleting = $state(false);
@@ -10,7 +11,7 @@
   function openMenu(event: MouseEvent, server: Server) {
     event.preventDefault();
     deleting = false;
-    menu = { server, x: event.clientX, y: Math.min(event.clientY, innerHeight - 130) };
+    menu = { server, x: event.clientX, y: event.clientY };
   }
   function run(action: (server: Server) => void) {
     const { server } = menu!;
@@ -19,8 +20,6 @@
   }
   const labels = { on: "Bağlı", connecting: "Bağlanıyor", retrying: "Yeniden bağlanıyor", off: "Bağlantı koptu" };
 </script>
-
-<svelte:window onpointerdown={(e) => !(e.target as Element).closest(".menu") && (menu = null)} onkeydown={(e) => e.key === "Escape" && (menu = null)} onblur={() => (menu = null)} />
 
 <aside aria-label="Kayıtlı sunucular">
   {#if store.ready && !store.groups.length}<p>Henüz kayıtlı sunucu yok.</p>{/if}
@@ -51,7 +50,7 @@
 </aside>
 
 {#if menu}
-  <div class="menu" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
+  <Menu x={menu.x} y={menu.y} onclose={() => (menu = null)}>
     {#if deleting}
       <button role="menuitem" class="h danger" onclick={() => run((s) => store.remove(s))}>"{menu.server.name}" silinsin</button>
       <button role="menuitem" class="h" onclick={() => (menu = null)}>Vazgeç</button>
@@ -60,7 +59,7 @@
       <button role="menuitem" class="h" onclick={() => run((s) => (store.dialog = { server: s }))}>Düzenle</button>
       <button role="menuitem" class="h danger" onclick={() => (deleting = true)}>Sil…</button>
     {/if}
-  </div>
+  </Menu>
 {/if}
 
 <style>
@@ -83,7 +82,5 @@
   .dot.on { background: #5fcf8b; border-color: #5fcf8b; }
   .dot.connecting { border-color: #5fcf8b; }
   .dot.off, .dot.retrying { border-color: #e8c46a; }
-  .menu { position: fixed; z-index: 10; min-width: 170px; padding: 4px; border-radius: 8px; background: var(--bar); border: 1px solid #474a53; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
-  .menu button { display: block; width: 100%; height: 30px; padding: 0 10px; border-radius: 5px; text-align: left; white-space: nowrap; }
   .danger { color: #ffb3a6; }
 </style>

@@ -17,5 +17,9 @@ keyring.workspace = true
 bytes.workspace = true
 rand.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Same version as Tauri 2.13, so that a second copy of `windows` is not compiled.
+windows = { version = "0.62", features = ["Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 butterfile-test-server.workspace = true

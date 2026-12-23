@@ -1,6 +1,8 @@
 const dates = new Intl.DateTimeFormat("tr-TR", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
+/** What this computer is called in the UI. */
+export const COMPUTER = navigator.userAgent.includes("Mac") ? "Bu Mac" : "Bilgisayarım";
 const numbers = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
 
 export const date = (seconds: number) => (seconds ? dates.format(seconds * 1000) : "");

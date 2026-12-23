@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount } from "svelte";
+  import { drag } from "./lib/drag.svelte";
   import { count, size } from "./lib/format";
   import { DIR, store } from "./lib/state.svelte";
   import BottomPanel from "./ui/BottomPanel.svelte";
+  import ComputerPane from "./ui/ComputerPane.svelte";
   import FileList from "./ui/FileList.svelte";
   import HostKeyDialog from "./ui/HostKeyDialog.svelte";
   import Logo from "./ui/Logo.svelte";
@@ -12,7 +15,16 @@
   import TitleBar from "./ui/TitleBar.svelte";
   import Warning from "./ui/Warning.svelte";
 
-  onMount(() => void store.start());
+  onMount(() => {
+    void store.start();
+    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (payload.type === "leave") return drag.end();
+      if (!store.online) return;
+      drag.enter(payload.position.x / devicePixelRatio, payload.position.y / devicePixelRatio);
+      if (payload.type === "drop") drag.receive(payload.paths);
+    });
+    return () => void stop.then((off) => off());
+  });
 
   const tab = $derived(store.tab);
   const link = $derived(store.link);
@@ -31,6 +43,7 @@
       const at = store.tabs.indexOf(tab!) + (event.shiftKey ? -1 : 1);
       store.tab = store.tabs.at(at % store.tabs.length)!;
     } else if (event.ctrlKey && key === "j" && tab) store.panel = !store.panel;
+    else if (event.ctrlKey && key === "b" && tab && !inTerminal) store.toggleComputer();
     else if (inTerminal) return;
     else if (event.ctrlKey && key === "t" && tab) void store.newTab(tab.server);
     else if (event.ctrlKey && key === "w" && tab) store.closeTab(tab);
@@ -39,6 +52,7 @@
     else if (event.altKey && key === "arrowright" && tab) store.step(tab, 1);
     else if (key === "f5" || (event.ctrlKey && key === "r")) {
       if (tab && store.online) void store.load(tab, true);
+      if (tab && store.computerShown) void store.computer.load(true);
     } else return;
     event.preventDefault();
   }
@@ -79,7 +93,8 @@
           </div>
         {/if}
         <div class="files">
-          <FileList {tab} />
+          {#if store.computerShown}<ComputerPane />{/if}
+          <FileList pane={tab} />
           {#if tab.loading}<div class="loading" role="progressbar" aria-label="Klasör okunuyor"></div>{/if}
           {@render toast()}
         </div>
@@ -104,6 +119,7 @@
   </footer>
 </div>
 
+{#if drag.ghost}<div class="ghost" style:transform="translate({drag.ghost.x}px, {drag.ghost.y}px)">{drag.ghost.text}</div>{/if}
 {#if store.dialog}<ServerDialog server={store.dialog.server} />{/if}
 {#if store.questions[0]}{#key store.questions[0].question}<HostKeyDialog question={store.questions[0]} />{/key}
 {:else if store.changedKey}<HostKeyDialog />{/if}
@@ -112,7 +128,7 @@
   .app { height: 100%; display: flex; flex-direction: column; }
   .middle { flex: 1; min-height: 0; display: flex; }
   main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .files { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .files { position: relative; flex: 1; min-height: 0; display: flex; }
   .lost { display: flex; align-items: center; gap: 12px; flex: none; padding: 10px 14px 10px 18px; background: #3a3426; }
   .lost div { flex: 1; min-width: 0; }
   .lost strong { font-weight: 600; }
@@ -126,6 +142,11 @@
   .toast { position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 32px); min-height: 42px; padding: 6px 6px 6px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
   .toast output { margin-right: 10px; overflow-wrap: anywhere; }
   .toast button { height: 30px; flex: none; padding: 0 11px; border-radius: 5px; background: #dcdde2; font-weight: 600; }
+  .ghost {
+    position: fixed; z-index: 5; top: 0; left: 0; max-width: 320px; padding: 8px 14px; border-radius: 7px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; font-weight: 600;
+    background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
   footer { display: flex; align-items: center; gap: 18px; height: 28px; flex: none; padding: 0 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--soft); }
   footer button { margin-left: auto; height: 28px; }
 </style>

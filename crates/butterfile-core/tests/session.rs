@@ -7,10 +7,10 @@ use std::{
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, Error, Group, Login, Secret, Server, Sftp, Store, StoredHostKeys,
-    TerminalOutput, Transfer, TransferState, Transfers, Vault,
+    Auth, ConnectOptions, Connection, Direction, EntryKind, Error, Group, Login, Secret, Server, Sftp, Store, StoredHostKeys,
+    TerminalOutput, Transfer, TransferState, Transfers, Vault, list_local, local_roots,
 };
-use butterfile_test_server::{Files, Options, TestServer, USER, random_host_key};
+use butterfile_test_server::{Files, Options, TestServer, USER, generated, random_host_key};
 
 struct TempDir(PathBuf);
 
@@ -275,4 +275,84 @@ async fn pause_stops_progress_and_cancel_removes_the_partial_file() {
     watched.transfers.cancel(id);
     watched.reach(TransferState::Cancelled).await;
     assert!(!sftp.exists("/incoming/big.bin").await.unwrap());
+}
+
+#[tokio::test]
+async fn downloads_folders_and_asks_before_overwriting() {
+    let files = Files::sample();
+    // On Windows both names become `a_b.txt`; neither file may be lost.
+    files.bytes("/site/assets/a:b.txt", "colon").bytes("/site/assets/a?b.txt", "question");
+    let server = TestServer::start(files).await.unwrap();
+    let (_connection, sftp) = sftp(&server).await;
+    let dir = TempDir::new("download");
+    std::fs::write(dir.0.join("index.html"), "mine").unwrap();
+
+    let watched = Watched::new();
+    let sources = vec!["/site/index.html".into(), "/site/assets".into()];
+    let id = watched.transfers.download(sftp.clone(), "s1", sources, dir.0.clone());
+    let stopped = watched.reach(TransferState::Conflict).await;
+    assert_eq!(stopped.direction, Direction::Download);
+    assert!(stopped.message.unwrap().contains("index.html"));
+    // Nothing may have been written while waiting for the decision.
+    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1);
+    assert_eq!(std::fs::read(dir.0.join("index.html")).unwrap(), b"mine");
+
+    watched.transfers.retry(id, sftp.clone(), true);
+    let done = watched.reach(TransferState::Done).await;
+    assert_eq!((done.files_done, done.files_total), (5, 5));
+    assert_eq!(done.done, done.total);
+    assert_ne!(std::fs::read(dir.0.join("index.html")).unwrap(), b"mine");
+    let logo = dir.0.join("assets/icons/logo.png");
+    assert_eq!(std::fs::read(&logo).unwrap(), generated(3, 0, 48_213));
+    let date = std::fs::metadata(&logo).unwrap().modified().unwrap();
+    let date = date.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let remote = sftp.list("/site/assets/icons").await.unwrap();
+    assert_eq!(Some(date as u32), remote[0].modified);
+    if cfg!(windows) {
+        let mut both = ["a_b.txt", "a_b (2).txt"].map(|n| std::fs::read(dir.0.join("assets").join(n)).unwrap());
+        both.sort();
+        assert_eq!(both, [b"colon".to_vec(), b"question".to_vec()]);
+    }
+}
+
+#[tokio::test]
+async fn cancelling_a_download_leaves_nothing_behind() {
+    let options = Options { one_way_latency: Duration::from_millis(20), ..Default::default() };
+    let server = TestServer::start_with(Files::sample(), options).await.unwrap();
+    let (_connection, sftp) = sftp(&server).await;
+    let dir = TempDir::new("cancel");
+
+    let watched = Watched::new();
+    let id = watched.transfers.download(sftp, "s1", vec!["/site/backup-200mb.bin".into()], dir.0.clone());
+    for _ in 0..1000 {
+        if watched.last().is_some_and(|t| t.done > 0) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1);
+    watched.transfers.cancel(id);
+    watched.reach(TransferState::Cancelled).await;
+    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0);
+}
+
+#[test]
+fn local_folders_are_listed_without_hidden_items() {
+    let dir = TempDir::new("local");
+    std::fs::create_dir(dir.0.join("sub")).unwrap();
+    std::fs::write(dir.0.join("çay.txt"), "12345").unwrap();
+    let mut found = list_local(&dir.0).unwrap();
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    let seen: Vec<_> = found.iter().map(|e| (e.name.as_str(), e.kind, e.size)).collect();
+    assert_eq!(seen, [("sub", EntryKind::Dir, 0), ("çay.txt", EntryKind::File, 5)]);
+    assert!(found[1].modified.is_some());
+
+    let hidden = dir.0.join(".secret");
+    std::fs::write(&hidden, "").unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("attrib").arg("+h").arg(&hidden).status().unwrap().success());
+    assert_eq!(list_local(&dir.0).unwrap().len(), 2);
+
+    assert!(matches!(list_local(&dir.0.join("missing")), Err(Error::NotFound(_))));
+    assert!(local_roots().iter().any(|root| dir.0.starts_with(root)));
 }

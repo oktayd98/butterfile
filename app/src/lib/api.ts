@@ -13,8 +13,15 @@ export interface ServerForm {
 }
 
 export interface Listing {
+  parent: string | null;
   names: string[]; kinds: number[]; sizes: number[]; modified: number[];
   modes: number[]; owners: string[]; owner_ids: number[];
+}
+
+/** Well-known folders of this computer; missing ones are `null`. */
+export interface Places {
+  desktop: string | null; documents: string | null; downloads: string | null; home: string | null;
+  roots: string[]; separator: string;
 }
 
 export interface HostKeyQuestion {
@@ -23,7 +30,7 @@ export interface HostKeyQuestion {
 
 export type TransferState = "waiting" | "running" | "paused" | "conflict" | "failed" | "cancelled" | "done";
 export interface Transfer {
-  id: number; server: string; name: string; to: string; state: TransferState;
+  id: number; direction: "upload" | "download"; server: string; name: string; to: string; state: TransferState;
   done: number; total: number; filesDone: number; filesTotal: number; message: string | null;
 }
 
@@ -41,6 +48,11 @@ export function failure(error: unknown): Failure {
   return { code: "failed", message: String(error) };
 }
 
+async function listing(command: string, args: Record<string, string>): Promise<Listing> {
+  const answer = await invoke<Listing | string>(command, args);
+  return typeof answer === "string" ? JSON.parse(answer) : answer;
+}
+
 export const api = {
   loadSettings: () => invoke<Group[]>("load_settings"),
   saveServer: (form: ServerForm) => invoke<{ id: string; groups: Group[] }>("save_server", { form }),
@@ -51,13 +63,14 @@ export const api = {
   answerHostKey: (question: number, accept: boolean) => invoke<void>("answer_host_key", { question, accept }),
   trustChangedKey: (server: string, fingerprint: string) =>
     invoke<void>("trust_changed_key", { server, fingerprint }),
-  list: async (server: string, path: string): Promise<Listing> => {
-    const answer = await invoke<Listing | string>("list", { server, path });
-    return typeof answer === "string" ? JSON.parse(answer) : answer;
-  },
+  list: (server: string, path: string) => listing("list", { server, path }),
+  listComputer: (path: string) => listing("list_computer", { path }),
+  places: () => invoke<Places>("places"),
   move: (server: string, from: string, names: string[], to: string) =>
     invoke<{ names: string[]; failure: Failure | null }>("move_entries", { server, from, names, to }),
   upload: (server: string, paths: string[], to: string) => invoke<number>("upload", { server, paths, to }),
+  download: (server: string, from: string, names: string[], to: string) =>
+    invoke<number>("download", { server, from, names, to }),
   steer: (id: number, action: "pause" | "resume" | "cancel" | "forget") =>
     invoke<void>("steer_transfer", { id, action }),
   retry: (id: number, overwrite: boolean) => invoke<void>("retry_transfer", { id, overwrite }),

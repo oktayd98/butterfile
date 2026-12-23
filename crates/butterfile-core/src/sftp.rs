@@ -274,7 +274,8 @@ impl Sftp {
     }
 }
 
-fn part_path(local: &Path) -> PathBuf {
+/// Where [`Sftp::download`] keeps the file until it is complete.
+pub(crate) fn part_path(local: &Path) -> PathBuf {
     let mut name = local.as_os_str().to_owned();
     name.push(".butterfile-part");
     name.into()

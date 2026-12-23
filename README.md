@@ -1,6 +1,6 @@
 # Butterfile
 
-An SFTP file manager and terminal for Windows and macOS. The Windows version is in development; adding servers, browsing, moving and uploading files, and the terminal work. The app's on-screen text is Turkish.
+An SFTP file manager and terminal for Windows and macOS. The Windows version is in development; adding servers, browsing, moving, uploading and downloading files, and the terminal work. The app's on-screen text is Turkish.
 
 ## Setting up a new computer
 
@@ -30,7 +30,7 @@ Saved servers and approved host keys are in `%APPDATA%\app.butterfile\settings.j
 - `CLAUDE.md`: project rules for Claude
 - `docs/product.md`: scope, screen layout and decisions
 - `docs/measurements.md`: memory and speed measurements
-- `crates/butterfile-core`: connection, SFTP, terminal, upload queue, settings and password vault. Does not depend on Tauri
+- `crates/butterfile-core`: connection, SFTP, terminal, transfer queue, local folders, settings and password vault. Does not depend on Tauri
 - `crates/butterfile-dragout`: dragging to Explorer
 - `crates/butterfile-test-server`: in-memory demo server; not part of the product
 - `app/src-tauri`: Tauri shell, `app/src`: Svelte UI
@@ -43,7 +43,8 @@ The prototype, the first measurements and the design sources are in a separate r
 - All decisions in `docs/product.md` are approved. Decision 12 (macOS window) is not built yet.
 - Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
 - Work started with Svelte; the user has not explicitly approved it.
-- Not there yet: the second panel showing the computer's files, the "İndir" (download) command, creating folders, renaming, deleting, overwriting when moving within the server, and an installer.
+- Not there yet: creating folders, renaming, deleting, overwriting when moving within the server, and an installer.
 - A paused job keeps its place among the two jobs that run at the same time.
+- The panel with the computer's files does not follow changes made by other apps; F5 refreshes it.
 - A real SSH server, login with a key and a slow connection have not been tried. Dragging to and from Explorer has not been tried with a real mouse in the new UI.
 - The trademark and the domain name have not been registered.

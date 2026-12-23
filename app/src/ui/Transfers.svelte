@@ -33,10 +33,16 @@
       case "running": return running(`y${t.id}`, t.done, t.total);
       case "paused": return "Duraklatıldı";
       case "cancelled": return "İptal edildi";
-      case "done": return t.filesTotal > 1 ? `${count(t.filesTotal)} dosya yüklendi` : "Yüklendi";
+      case "done": {
+        const down = t.direction === "download";
+        if (t.filesTotal > 1) return `${count(t.filesTotal)} dosya ${down ? "indirildi" : "yüklendi"}`;
+        return down ? "İndirildi" : "Yüklendi";
+      }
       default: return t.message ?? "Başarısız";
     }
   }
+  const way = (t: Transfer) =>
+    t.direction === "download" ? `${store.name(t.server)} → ${store.computer.title(t.to)}` : `Bilgisayar → ${store.name(t.server)}, ${last(t.to)}`;
   const dragNote = (d: DragOut) =>
     d.state === "running" ? running(`s${d.id}`, d.done, d.total)
     : d.state === "failed" ? (d.message ?? "Başarısız")
@@ -62,7 +68,7 @@
   {/each}
   {#each store.transfers as t (t.id)}
     <div class="row">
-      {@render row(t.name, `Bilgisayar → ${store.name(t.server)}, ${last(t.to)}`, percent(t.done, t.total, t.state === "done"), t.state, note(t))}
+      {@render row(t.name, way(t), percent(t.done, t.total, t.state === "done"), t.state, note(t))}
       <span class="acts">
         {#if t.state === "running"}<button class="h" onclick={() => api.steer(t.id, "pause")}>Duraklat</button>
         {:else if t.state === "paused"}<button class="h" onclick={() => api.steer(t.id, "resume")}>Sürdür</button>
@@ -73,7 +79,7 @@
       </span>
     </div>
   {/each}
-  {#if !store.transfers.length && !store.dragOuts.length}<p>Aktarım yok. Dosya yüklemek için bilgisayarından dosya listesine sürükle.</p>{/if}
+  {#if !store.transfers.length && !store.dragOuts.length}<p>Aktarım yok. Yüklemek için dosyayı bilgisayarından listeye sürükle, indirmek için listede sağ tıkla.</p>{/if}
 </div>
 
 <style>

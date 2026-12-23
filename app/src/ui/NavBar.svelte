@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { drag } from "../lib/drag.svelte";
+  import { COMPUTER } from "../lib/format";
   import { store } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
@@ -29,7 +31,7 @@
       <span class="group">{saved?.group.name}</span>
       {#each crumbs as crumb, i (crumb.path)}
         {#if i}<Icon name="chevron" size={12} />{/if}
-        <button class={["o", { here: i === crumbs.length - 1 }]} data-crumb={crumb.path} onclick={() => store.go(tab, crumb.path)}>{crumb.name}</button>
+        <button class={["o", { here: i === crumbs.length - 1, target: drag.target?.crumb && drag.target.path === crumb.path }]} data-crumb={crumb.path} onclick={() => store.go(tab, crumb.path)}>{crumb.name}</button>
       {/each}
     {:else}<span class="none">Bağlı değil</span>{/if}
   </div>
@@ -40,6 +42,7 @@
         oninput={() => (tab.scrollTop = 0)} onkeydown={(e) => e.key === "Escape" && (tab.query = "")} />
     {:else}<input aria-label="Bu klasörde ara" placeholder="Bu klasörde ara" disabled />{/if}
   </label>
+  <button class={["h panel", { on: store.computerShown && tab }]} onclick={() => store.toggleComputer()} disabled={!tab} aria-pressed={store.computerShown} title="Bilgisayardaki dosyalar (Ctrl+B)"><Icon name="computer" />{COMPUTER}</button>
   <button class={["h panel", { on: store.panel && tab }]} onclick={() => (store.panel = !store.panel)} disabled={!tab} aria-pressed={store.panel} title="Alt panel (Ctrl+J)"><Icon name="terminal" />Terminal</button>
 </div>
 
@@ -50,7 +53,7 @@
   .group { flex: none; height: 24px; padding: 0 9px; margin-right: 4px; border-radius: 4px; background: var(--fill); color: #fff; font-weight: 600; line-height: 24px; }
   .path button { flex: none; height: 26px; padding: 0 7px; border-radius: 4px; }
   .path .here { font-weight: 600; }
-  .path :global(.crumb-target) { background: var(--fill); }
+  .path .target { background: var(--fill); }
   .none { padding: 0 7px; color: #c3c5cc; }
   label { display: flex; align-items: center; gap: 8px; width: 240px; flex: 0 1 240px; min-width: 120px; height: 34px; margin-left: 6px; padding: 0 10px; border-radius: 6px; background: var(--field); color: #b3b5bd; }
   label.disabled { opacity: 0.6; }

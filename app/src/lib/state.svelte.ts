@@ -1,14 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import {
   api, failure, DIR,
-  type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type Server,
+  type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type Places, type Server,
   type ServerForm, type Transfer,
 } from "./api";
 import { colorOf } from "./colors";
-import { count, last } from "./format";
+import { count, join, last, parent } from "./format";
 import { arrange, type SortKey } from "./view";
 
-const EMPTY: Listing = { names: [], kinds: [], sizes: [], modified: [], modes: [], owners: [], owner_ids: [] };
+const EMPTY: Listing = { parent: null, names: [], kinds: [], sizes: [], modified: [], modes: [], owners: [], owner_ids: [] };
 /** Waits between retries after a lost connection. If all three fail, the user decides. */
 const RETRY_DELAYS = [1000, 3000, 8000];
 
@@ -18,12 +18,10 @@ const reason = (failed: Failure) =>
 
 let nextTab = 1;
 
-export class Tab {
-  readonly id = nextTab++;
-  readonly server: string;
-  history = $state.raw<string[]>([]);
-  at = $state(0);
-  path = $derived(this.history[this.at] ?? "/");
+/** A folder shown as a list: on a server or on this computer. */
+export abstract class Pane {
+  abstract readonly local: boolean;
+  abstract readonly path: string;
   data = $state.raw<Listing>(EMPTY);
   loading = $state(false);
   /** Why this folder could not be opened. */
@@ -38,11 +36,118 @@ export class Tab {
   /** The latest requested read, so that a late old reply cannot replace a newer one. */
   request = 0;
 
+  /** Full path of item `i`. */
+  abstract child(i: number): string;
+  abstract go(path: string): void;
+  abstract up(): void;
+
+  selectedItems = () => Array.from(this.rows).filter((i) => this.selected.has(i));
+  selectedNames = () => this.selectedItems().map((i) => this.data.names[i]);
+
+  /** `keep`: the same folder is being refreshed; selection and scroll position are kept. */
+  show(data: Listing, keep: boolean) {
+    const names = keep ? new Set(this.selectedNames()) : null;
+    if (!keep) {
+      this.scrollTop = 0;
+      this.query = "";
+    }
+    this.data = data;
+    this.error = null;
+    const selected = new Set<number>();
+    if (names?.size) data.names.forEach((name, i) => names.has(name) && selected.add(i));
+    this.selected = selected;
+  }
+
+  fail(message: string) {
+    this.data = EMPTY;
+    this.selected = new Set();
+    this.error = message;
+  }
+}
+
+export class Tab extends Pane {
+  readonly local = false;
+  readonly id = nextTab++;
+  readonly server: string;
+  history = $state.raw<string[]>([]);
+  at = $state(0);
+  path = $derived(this.history[this.at] ?? "/");
+
   constructor(server: string) {
+    super();
     this.server = server;
   }
 
-  selectedNames = () => this.rows.length ? Array.from(this.rows).filter((i) => this.selected.has(i)).map((i) => this.data.names[i]) : [];
+  child = (i: number) => join(this.path, this.data.names[i]);
+  go = (path: string) => store.go(this, path);
+  up = () => this.go(parent(this.path));
+}
+
+/** The files of this computer. The empty path is the top: well-known folders and drives. */
+export class Computer extends Pane {
+  readonly local = true;
+  path = $state("");
+  places = $state.raw<Places | null>(null);
+  opened = false;
+  #top: { name: string; path: string }[] = [];
+
+  async open() {
+    this.opened = true;
+    await this.readPlaces();
+    this.path = this.places?.desktop ?? this.places?.home ?? "";
+    await this.load();
+  }
+
+  async readPlaces() {
+    const places = (this.places = await api.places());
+    const named: [string, string | null][] = [
+      ["Masaüstü", places.desktop], ["Belgeler", places.documents], ["İndirilenler", places.downloads], ["Ev klasörü", places.home],
+    ];
+    this.#top = [
+      ...named.flatMap(([name, path]) => (path ? [{ name, path }] : [])),
+      ...places.roots.map((path) => ({ name: path, path })),
+    ];
+  }
+
+  /** The name Explorer or Finder would show for a folder. */
+  title(path: string): string {
+    const known = this.#top.find((place) => place.path === path);
+    if (known) return known.name;
+    return path.split(this.places?.separator ?? "/").filter(Boolean).at(-1) ?? path;
+  }
+
+  child = (i: number) => {
+    if (!this.path) return this.#top[i].path;
+    const separator = this.places!.separator;
+    return this.path + (this.path.endsWith(separator) ? "" : separator) + this.data.names[i];
+  };
+  go = (path: string) => {
+    this.path = path;
+    void this.load();
+  };
+  up = () => {
+    if (this.path) this.go(this.data.parent ?? "");
+  };
+
+  async load(keep = false) {
+    const request = ++this.request;
+    this.loading = true;
+    try {
+      let data: Listing;
+      if (this.path) data = await api.listComputer(this.path);
+      else {
+        await this.readPlaces();
+        const names = this.#top.map((place) => place.name);
+        const zeros = names.map(() => 0);
+        data = { parent: null, names, kinds: names.map(() => DIR), sizes: zeros, modified: zeros, modes: zeros, owners: [""], owner_ids: zeros };
+      }
+      if (request === this.request) this.show(data, keep);
+    } catch (error) {
+      if (request === this.request) this.fail(failure(error).message);
+    } finally {
+      if (request === this.request) this.loading = false;
+    }
+  }
 }
 
 export interface Toast { text: string; actions: { label: string; run: () => void }[] }
@@ -58,6 +163,9 @@ class Store {
   tab = $state.raw<Tab | null>(null);
   links = $state<Record<string, Link>>({});
   panel = $state(true);
+  /** The panel with the files of this computer. */
+  computer = new Computer();
+  computerShown = $state(false);
   view = $state<"terminal" | "transfers">("terminal");
   transfers = $state.raw<Transfer[]>([]);
   dragOuts = $state.raw<DragOut[]>([]);
@@ -241,7 +349,6 @@ class Store {
 
   // --- Folders ---
 
-  /** `keep`: the same folder is being refreshed; selection and scroll position are kept. */
   async load(tab: Tab, keep = false) {
     const request = ++tab.request;
     const path = tab.path;
@@ -249,24 +356,13 @@ class Store {
     try {
       const data = await api.list(tab.server, path);
       if (request !== tab.request) return;
-      const names = keep ? new Set(tab.selectedNames()) : null;
-      if (!keep) {
-        tab.scrollTop = 0;
-        tab.query = "";
-      }
-      tab.data = data;
-      tab.error = null;
-      const selected = new Set<number>();
-      if (names?.size) data.names.forEach((name, i) => names.has(name) && selected.add(i));
-      tab.selected = selected;
+      tab.show(data, keep);
     } catch (error) {
       if (request !== tab.request) return;
       const failed = failure(error);
       // If the connection is lost, the last list stays on screen and the banner explains the state.
       if (failed.code === "closed" || this.links[tab.server]?.state !== "on") return;
-      tab.data = EMPTY;
-      tab.selected = new Set();
-      tab.error = failed.message;
+      tab.fail(failed.message);
     } finally {
       if (request === tab.request) tab.loading = false;
     }
@@ -311,17 +407,47 @@ class Store {
     }
   }
 
+  // --- This computer ---
+
+  toggleComputer() {
+    this.computerShown = !this.computerShown;
+    if (!this.computerShown) return;
+    if (this.computer.opened) void this.computer.load(true);
+    else this.computer.open().catch((error) => this.computer.fail(failure(error).message));
+  }
+
+  /** Where "İndir" puts files: the folder open in the computer panel, else the downloads folder. */
+  async downloadFolder(): Promise<string | null> {
+    if (this.computerShown && this.computer.path) return this.computer.path;
+    if (!this.computer.places) await this.computer.readPlaces();
+    return this.computer.places?.downloads ?? this.computer.places?.home ?? null;
+  }
+
   // --- Transfers ---
 
-  async upload(tab: Tab, paths: string[], to: string) {
-    if (!paths.length) return;
+  async #transfer(start: () => Promise<unknown>, failed: string) {
     this.panel = true;
     this.view = "transfers";
     try {
-      await api.upload(tab.server, paths, to);
+      await start();
     } catch (error) {
-      this.say(`Yüklenemedi: ${failure(error).message}.`);
+      this.say(`${failed}: ${failure(error).message}.`);
     }
+  }
+
+  async upload(tab: Tab, paths: string[], to: string) {
+    if (paths.length) await this.#transfer(() => api.upload(tab.server, paths, to), "Yüklenemedi");
+  }
+
+  /** Without `to`, files go to `downloadFolder()`. */
+  async download(tab: Tab, names: string[], to?: string) {
+    const from = tab.path;
+    if (!names.length) return;
+    await this.#transfer(async () => {
+      const folder = to ?? (await this.downloadFolder());
+      if (!folder) throw "indirilecek klasör bulunamadı";
+      await api.download(tab.server, from, names, folder);
+    }, "İndirilemedi");
   }
 
   async retry(transfer: Transfer) {
@@ -345,7 +471,8 @@ class Store {
     const at = this.transfers.findIndex((t) => t.id === next.id);
     this.transfers = at < 0 ? [next, ...this.transfers] : this.transfers.with(at, next);
     if (next.state === "running" || next.state === "waiting" || next.state === "paused") return;
-    this.#reload(next.server, next.to);
+    if (next.direction === "upload") this.#reload(next.server, next.to);
+    else if (this.computerShown && this.computer.path === next.to) void this.computer.load(true);
     this.#settle(next.server);
   }
 

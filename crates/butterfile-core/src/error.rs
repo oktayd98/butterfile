@@ -14,6 +14,8 @@ pub enum Error {
     AlreadyExists(String),
     #[error("bulunamadı: {0}")]
     NotFound(String),
+    #[error("normal bir dosya değil: {0}")]
+    NotAFile(String),
     #[error("izin yok: {0}")]
     PermissionDenied(String),
     #[error("özel anahtar okunamadı: {0}")]
@@ -44,6 +46,16 @@ impl From<russh::Error> for Error {
 }
 
 impl Error {
+    /// Converts an error about a path on this computer, adding the path so that it can be shown.
+    pub(crate) fn local(path: &std::path::Path, error: std::io::Error) -> Self {
+        let shown = path.display().to_string();
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::NotFound(shown),
+            std::io::ErrorKind::PermissionDenied => Self::PermissionDenied(shown),
+            _ => Self::Io(error),
+        }
+    }
+
     /// Converts an SFTP error, adding the path so that it can be shown to the user.
     pub(crate) fn sftp(path: &str, error: russh_sftp::client::error::Error) -> Self {
         use russh_sftp::client::error::Error as Sftp;

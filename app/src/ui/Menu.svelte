@@ -1,0 +1,20 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+
+  let { x, y, onclose, children }: { x: number; y: number; onclose: () => void; children: Snippet } = $props();
+  let width = $state(0);
+  let height = $state(0);
+</script>
+
+<svelte:window onpointerdown={(e) => !(e.target as Element).closest(".menu") && onclose()} onkeydown={(e) => e.key === "Escape" && onclose()} onblur={onclose} />
+
+<div class="menu" role="menu" bind:offsetWidth={width} bind:offsetHeight={height}
+  style:left="{Math.min(x, innerWidth - width - 4)}px" style:top="{Math.min(y, innerHeight - height - 4)}px">
+  {@render children()}
+</div>
+
+<style>
+  .menu { position: fixed; z-index: 10; min-width: 170px; max-width: 360px; padding: 4px; border-radius: 8px; background: var(--bar); border: 1px solid #474a53; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+  .menu :global(button) { display: flex; align-items: center; gap: 24px; width: 100%; height: 30px; padding: 0 10px; border-radius: 5px; text-align: left; white-space: nowrap; }
+  .menu :global(button span) { margin-left: auto; color: #b3b5bd; overflow: hidden; text-overflow: ellipsis; }
+</style>

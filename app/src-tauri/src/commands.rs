@@ -1,8 +1,8 @@
 use std::{path::PathBuf, sync::Arc};
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, EntryKind, Error, Group, HostKey, Login, Secret, Server, Settings,
-    StoredHostKeys, join_remote, new_id, sort_key,
+    Auth, ConnectOptions, Connection, Entry, EntryKind, Error, Group, HostKey, Login, Secret, Server, Settings,
+    StoredHostKeys, join_remote, list_local, local_roots, new_id, sort_key,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, ipc::Response};
@@ -259,6 +259,8 @@ pub async fn disconnect(app: State<'_, App>, server: String) -> Answer<()> {
 /// sorted by name, folders first.
 #[derive(Default, Serialize)]
 struct Listing {
+    /// The folder above, for a folder on this computer; `None` at the top.
+    parent: Option<PathBuf>,
     names: Vec<String>,
     kinds: Vec<u8>,
     sizes: Vec<u64>,
@@ -279,10 +281,51 @@ fn kind_code(kind: EntryKind) -> u8 {
 
 #[tauri::command]
 pub async fn list(app: State<'_, App>, server: String, path: String) -> Answer<Response> {
-    let mut entries = app.session(&server)?.sftp.list(&path).await?;
+    pack(app.session(&server)?.sftp.list(&path).await?, None)
+}
+
+#[tauri::command]
+pub async fn list_computer(path: PathBuf) -> Answer<Response> {
+    let parent = path.parent().map(PathBuf::from);
+    pack(blocking(move || list_local(&path)).await?, parent)
+}
+
+/// Well-known folders of this computer. The UI names them, because the names on disk are not the
+/// ones Explorer and Finder show.
+#[derive(Default, Serialize)]
+pub struct Places {
+    desktop: Option<PathBuf>,
+    documents: Option<PathBuf>,
+    downloads: Option<PathBuf>,
+    home: Option<PathBuf>,
+    roots: Vec<PathBuf>,
+    separator: char,
+}
+
+#[tauri::command]
+pub fn places(handle: AppHandle) -> Places {
+    let (roots, separator) = (local_roots(), std::path::MAIN_SEPARATOR);
+    #[cfg(feature = "demo-server")]
+    if let Some(dir) = std::env::var_os("BUTTERFILE_LOCAL_DIR").map(PathBuf::from) {
+        let downloads = Some(dir.join("Downloads"));
+        return Places { desktop: Some(dir), downloads, roots, separator, ..Default::default() };
+    }
+    let paths = handle.path();
+    let existing = |path: tauri::Result<PathBuf>| path.ok().filter(|p| p.is_dir());
+    Places {
+        desktop: existing(paths.desktop_dir()),
+        documents: existing(paths.document_dir()),
+        downloads: existing(paths.download_dir()),
+        home: existing(paths.home_dir()),
+        roots,
+        separator,
+    }
+}
+
+fn pack(mut entries: Vec<Entry>, parent: Option<PathBuf>) -> Answer<Response> {
     entries.sort_by_cached_key(|e| (e.kind != EntryKind::Dir, sort_key(&e.name)));
 
-    let mut listing = Listing::default();
+    let mut listing = Listing { parent, ..Default::default() };
     for entry in entries {
         let owner = if entry.group.is_empty() {
             entry.owner.to_string()
@@ -337,6 +380,19 @@ pub async fn move_entries(
 pub async fn upload(app: State<'_, App>, server: String, paths: Vec<PathBuf>, to: String) -> Answer<u64> {
     let sftp = app.session(&server)?.sftp.clone();
     Ok(app.transfers.upload(sftp, &server, paths, &to))
+}
+
+#[tauri::command]
+pub async fn download(
+    app: State<'_, App>,
+    server: String,
+    from: String,
+    names: Vec<String>,
+    to: PathBuf,
+) -> Answer<u64> {
+    let sftp = app.session(&server)?.sftp.clone();
+    let sources = names.iter().map(|name| join_remote(&from, name)).collect();
+    Ok(app.transfers.download(sftp, &server, sources, to))
 }
 
 #[derive(Deserialize)]
