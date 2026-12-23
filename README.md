@@ -50,7 +50,7 @@ The prototype, the first measurements and the design sources are in a separate r
 - Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
 - Work started with Svelte; the user has not explicitly approved it.
 - Not there yet: overwriting when moving within the server.
-- The installer is not signed, so Windows is expected to warn about it when it is downloaded from the internet. Installing with it has not been tried.
+- The installer is not signed, so Windows is expected to warn about it when it is downloaded from the internet. Installing with it works on Windows 11.
 - Deleting on the server is final; there is no trash. The app always asks first.
 - Creating, renaming and deleting work on the server only, not in the panel with the computer's files.
 - A paused job keeps its place among the two jobs that run at the same time.
