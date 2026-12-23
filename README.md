@@ -23,6 +23,12 @@ Release build (`target/release/butterfile.exe`):
 cargo tauri build --no-bundle
 ```
 
+Windows installer (`target/release/bundle/nsis`). It installs for the current user without administrator rights. The first run downloads the NSIS packaging tool into `target/.tauri`:
+
+```powershell
+cargo tauri build --bundles nsis
+```
+
 Saved servers and approved host keys are in `%APPDATA%\app.butterfile\settings.json`; passwords are in Windows Credential Manager. The project has not been built or tried on macOS yet.
 
 ## What is where
@@ -43,7 +49,8 @@ The prototype, the first measurements and the design sources are in a separate r
 - All decisions in `docs/product.md` are approved. Decision 12 (macOS window) is not built yet.
 - Tauri 2 is approved. Dragging to Finder on macOS has not been tried; if it fails, the decision is reviewed.
 - Work started with Svelte; the user has not explicitly approved it.
-- Not there yet: overwriting when moving within the server, and an installer.
+- Not there yet: overwriting when moving within the server.
+- The installer is not signed, so Windows is expected to warn about it when it is downloaded from the internet. Installing with it has not been tried.
 - Deleting on the server is final; there is no trash. The app always asks first.
 - Creating, renaming and deleting work on the server only, not in the panel with the computer's files.
 - A paused job keeps its place among the two jobs that run at the same time.
