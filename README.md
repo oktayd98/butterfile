@@ -2,6 +2,8 @@
 
 An SFTP file manager and terminal for Windows and macOS. The Windows version is in development; adding servers, browsing, moving, uploading and downloading files, and the terminal work. The app is in English only.
 
+**Download for Windows:** [Butterfile-setup-x64.exe](https://github.com/oktayd98/butterfile/releases/latest/download/Butterfile-setup-x64.exe). What has not been tested yet is in the [release notes](https://github.com/oktayd98/butterfile/releases/latest).
+
 ## Setting up a new computer
 
 1. Install Git, Rust and Node.js (on Windows: `winget install Git.Git`, `winget install Rustlang.Rustup` and `winget install OpenJS.NodeJS.LTS`).
@@ -28,6 +30,8 @@ Windows installer (`target/release/bundle/nsis`). It installs for the current us
 ```powershell
 cargo tauri build --bundles nsis
 ```
+
+To publish a release, set the version in `app/src-tauri/tauri.conf.json`, write `docs/releases/v<version>.md`, and push the tag `v<version>`. GitHub then builds the installer and publishes it (`.github/workflows/release.yml`).
 
 Saved servers and approved host keys are in `%APPDATA%\app.butterfile\settings.json`; passwords are in Windows Credential Manager. The project has not been built or tried on macOS yet.
 

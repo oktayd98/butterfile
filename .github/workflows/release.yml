@@ -1,0 +1,42 @@
+# Builds the Windows installer and publishes it as a GitHub release when a version tag is pushed.
+# The text of the release comes from docs/releases/<tag>.md.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag, the app version and the release text belong together
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - run: npm ci --prefix app
+      - run: npm run check --prefix app
+      - run: cargo test --locked
+      - run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis -- --locked
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The name has no version, so that .../releases/latest/download/<name> always works.
+          cp target/release/bundle/nsis/Butterfile_*_x64-setup.exe Butterfile-setup-x64.exe
+          sha256sum Butterfile-setup-x64.exe
+          gh release create "$GITHUB_REF_NAME" Butterfile-setup-x64.exe --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Butterfile ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
