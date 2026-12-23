@@ -24,7 +24,7 @@ await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, h
   await add("wrong", "not the passphrase"); await click("dialog button", "Trust and connect"); await has("Could not connect");
   await has("the passphrase of the private key is wrong"); ok(true, "a wrong passphrase is explained"); await shot("40-wrong-passphrase");
   await add("openssh", passphrase); await has("site"); ok(true, "logged in with a key that has a passphrase; the approved server key is not asked again");
-  await until(`/[$#>] *$/m.test(document.querySelector(".xterm-rows")?.innerText??"")`, "prompt"); await click(".xterm-screen"); await type("echo sum-$((40+2)) dünya"); await enter(); await has("sum-42 dünya"); ok(true, "terminal"); await shot("41-connected");
+  await until(`/[$#>] *$/m.test(document.querySelector(".xterm-rows")?.innerText??"")`, "prompt"); await click(".xterm-screen"); await type("unset HISTFILE; echo sum-$((40+2)) dünya"); await enter(); await has("sum-42 dünya"); ok(true, "terminal"); await shot("41-connected");
 
   const server = await c.evaluate(`(async()=>{const s=await window.__TAURI_INTERNALS__.invoke("load_settings");return s.ungrouped.find(s=>s.name==="openssh").id})()`);
   const began = Date.now(); await invoke("upload", { server, paths: [dir + "/many"], to: folder }); await click(".tabs button", "Transfers"); await has("300 files uploaded"); ok(true, `300 files uploaded in ${Date.now() - began} ms`);

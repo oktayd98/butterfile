@@ -178,8 +178,8 @@ async fn terminal_works_beside_files() {
             seen.push_str(&String::from_utf8_lossy(&next.expect("the shell closed early")));
         }
     };
-    // The sum keeps the echo of the command from matching.
-    terminal.write("echo ready-$((40+2)) dünya; tty\r").await.unwrap();
+    // The shell must not keep these commands. The sum keeps the echo of the command from matching.
+    terminal.write("unset HISTFILE; echo ready-$((40+2)) dünya; tty\r").await.unwrap();
     read_until("ready-42 dünya").await;
     terminal.resize(132, 43).await.unwrap();
     terminal.write("sleep 0.5; echo size-$(stty size | tr ' ' x)\r").await.unwrap();
