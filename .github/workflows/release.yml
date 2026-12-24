@@ -61,6 +61,19 @@ jobs:
           # A release right after a package change starts from the previous packages. Master starts from
           # nothing, so that old packages do not pile up.
           restore-keys: ${{ github.ref_type == 'tag' && format('release-{0}-{1}-', runner.os, runner.arch) || '' }}
+      # Sometimes the download stops before the end. The build would then go on without the packages and
+      # take three times as long. When nothing is saved yet, this second try takes a second.
+      - &compiled-again
+        id: compiled-again
+        if: steps.compiled.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
+          restore-keys: ${{ github.ref_type == 'tag' && format('release-{0}-{1}-', runner.os, runner.arch) || '' }}
       - &packages
         run: npm ci --prefix app
       - run: npm run check --prefix app
@@ -82,7 +95,9 @@ jobs:
           if-no-files-found: error
       - &clean
         name: Keep only the packages, not Butterfile itself
-        if: github.ref_type == 'branch' && steps.compiled.outputs.cache-hit != 'true'
+        if: >-
+          github.ref_type == 'branch' && steps.compiled.outputs.cache-hit != 'true' &&
+          steps.compiled-again.outputs.cache-hit != 'true'
         run: |
           own="-p butterfile -p butterfile-core -p butterfile-dragout -p butterfile-test-server"
           cargo clean --locked $own
@@ -92,7 +107,9 @@ jobs:
           fi
           rm -rf target/release/bundle target/universal-apple-darwin
       - &save
-        if: github.ref_type == 'branch' && steps.compiled.outputs.cache-hit != 'true'
+        if: >-
+          github.ref_type == 'branch' && steps.compiled.outputs.cache-hit != 'true' &&
+          steps.compiled-again.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -114,6 +131,7 @@ jobs:
       - *rust
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - *compiled
+      - *compiled-again
       - *packages
       - *tests
       - run: npx --yes @tauri-apps/cli@2.13.1 build --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
