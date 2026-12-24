@@ -8,7 +8,7 @@ use std::{
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp, child_path,
+    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp, child_path, typed_path,
 };
 use butterfile_test_server::{Files, Options, TestServer, USER, generated, random_host_key};
 
@@ -267,6 +267,63 @@ async fn creates_and_renames_without_overwriting() {
         assert!(matches!(child_path("/site", bad), Err(Error::InvalidName(_))), "{bad:?}");
     }
     assert_eq!(child_path("/", "..a").unwrap(), "/..a");
+}
+
+#[test]
+fn understands_typed_paths() {
+    let path = |typed| typed_path(typed, "/var/www", "/home/demo");
+    assert_eq!(path("/etc/nginx/"), "/etc/nginx");
+    assert_eq!(path(" /çalışma günlüğü//a b "), "/çalışma günlüğü/a b");
+    assert_eq!(path("site/./assets"), "/var/www/site/assets");
+    assert_eq!(path("../log"), "/var/log");
+    assert_eq!(path("/../.."), "/");
+    assert_eq!(path("~"), "/home/demo");
+    assert_eq!(path("~/logs"), "/home/demo/logs");
+    // Only the account's own home folder has a short form.
+    assert_eq!(path("~backup"), "/var/www/~backup");
+    assert_eq!(typed_path("~/x", "/etc", "/"), "/x");
+}
+
+#[tokio::test]
+async fn creates_empty_files_without_touching_others() {
+    let files = Files::sample();
+    files.link("/site/broken", "/missing");
+    let server = TestServer::start(files.clone()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+    sftp.create_file("/site/yeni dosya.txt").await.unwrap();
+    assert_eq!(files.read_all("/site/yeni dosya.txt").unwrap(), b"");
+    for taken in ["/site/index.html", "/site/assets", "/site/broken"] {
+        assert!(matches!(sftp.create_file(taken).await, Err(Error::AlreadyExists(_))), "{taken}");
+    }
+    assert!(files.read_all("/site/index.html").unwrap().starts_with(b"<!doctype"));
+    assert!(matches!(sftp.create_file("/missing/new").await, Err(Error::NotFound(_))));
+}
+
+#[tokio::test]
+async fn changes_only_the_chosen_permissions() {
+    let files = Files::sample();
+    files.bytes("/site/run.sh", "").owned("/site/run.sh", 1000, 0o4750);
+    files.bytes("/site/other.txt", "").owned("/site/other.txt", 0, 0o600);
+    files.link("/site/link", "/site/index.html");
+    let server = TestServer::start(files.clone()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+
+    let paths = |names: &[&str]| names.iter().map(|n| format!("/site/{n}")).collect::<Vec<_>>();
+    // A link has the permissions of its target.
+    let all = paths(&["run.sh", "assets", "link"]);
+    assert_eq!(sftp.modes(&all).await.unwrap(), [0o4750, 0o755, 0o644]);
+    let (changed, error) = sftp.change_modes(&all, 0o020, 0o005).await;
+    assert!(error.is_none());
+    assert_eq!((changed, sftp.modes(&all).await.unwrap()), (3, vec![0o4770, 0o770, 0o660]));
+    assert_eq!(files.mode("/site/index.html"), 0o660);
+    let listed = sftp.list("/site").await.unwrap();
+    assert_eq!(listed.iter().find(|e| e.name == "assets").unwrap().mode, 0o770);
+
+    // One that belongs to somebody else does not stop the rest.
+    let (changed, error) = sftp.change_modes(&paths(&["other.txt", "missing", "run.sh"]), 0, 0o7270).await;
+    assert_eq!((changed, files.mode("/site/run.sh"), files.mode("/site/other.txt")), (1, 0o500, 0o600));
+    assert!(matches!(error, Some(Error::PermissionDenied(_))));
+    assert!(matches!(sftp.modes(&paths(&["missing"])).await, Err(Error::NotFound(_))));
 }
 
 #[tokio::test]

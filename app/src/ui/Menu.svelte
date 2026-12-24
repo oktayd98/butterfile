@@ -17,6 +17,7 @@
 <style>
   .menu { position: fixed; z-index: 10; min-width: 170px; max-width: 360px; padding: 4px; border-radius: 8px; background: var(--bar); border: 1px solid #474a53; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
   .menu :global(button) { display: flex; align-items: center; gap: 24px; width: 100%; height: 30px; padding: 0 10px; border-radius: 5px; text-align: left; white-space: nowrap; }
+  .menu :global(hr) { margin: 4px 6px; border: 0; border-top: 1px solid #474a53; }
   .menu :global(.danger) { color: #ffb3a6; }
   .menu :global(button:disabled span) { color: inherit; }
   .menu :global(button span) { margin-left: auto; color: #b3b5bd; overflow: hidden; text-overflow: ellipsis; }

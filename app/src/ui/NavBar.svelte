@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import { drag } from "../lib/drag.svelte";
   import { COMPUTER } from "../lib/format";
   import { keys } from "../lib/keys";
@@ -16,17 +17,58 @@
     ];
   });
   // Keep the last folder visible in a long path.
-  let path: HTMLDivElement;
+  let path = $state<HTMLDivElement>();
   $effect(() => {
     void crumbs;
-    path.scrollLeft = path.scrollWidth;
+    if (path) path.scrollLeft = path.scrollWidth;
   });
+
+  // --- Typing a path ---
+  let typed = $state("");
+  let finding = $state(false);
+  $effect(() => {
+    // Another tab or a lost connection ends it.
+    void [tab, store.online];
+    return () => (store.typing = false);
+  });
+
+  function edit(input: HTMLInputElement) {
+    typed = untrack(() => tab?.path ?? "");
+    finding = false;
+    void tick().then(() => {
+      input.focus();
+      input.select();
+    });
+  }
+  /** Back to the folder names; the keyboard goes to the file list. */
+  function done() {
+    store.typing = false;
+    document.querySelector<HTMLElement>("section[aria-label='Files on the server'] .list")?.focus({ preventScroll: true });
+  }
+  async function visit(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    if (event.key === "Escape") return done();
+    if (event.key !== "Enter" || event.isComposing || finding || !tab) return;
+    const input = event.currentTarget;
+    if (!typed.trim()) return done();
+    finding = true;
+    const found = await store.visit(tab, typed);
+    finding = false;
+    // The user may have left the field in the meantime.
+    if (!input.isConnected) return;
+    if (found) done();
+    else input.select();
+  }
 </script>
 
 <div class="bar">
   <button class="h tool" onclick={() => tab && store.step(tab, -1)} disabled={!store.online || !tab?.at} aria-label="Back" title={keys("Back (Alt+Left)")}><Icon name="back" /></button>
   <button class="h tool" onclick={() => tab && store.step(tab, 1)} disabled={!store.online || !tab || tab.at >= tab.history.length - 1} aria-label="Forward" title={keys("Forward (Alt+Right)")}><Icon name="forward" /></button>
   <button class="h tool" onclick={() => tab && store.load(tab, true)} disabled={!store.online} aria-label="Refresh" title="Refresh (F5)"><Icon name="reload" /></button>
+  {#if tab && store.typing}
+    <!-- Looking something up in another window must not throw away what was typed. -->
+    <input class="path type" aria-label="Path of the folder" spellcheck="false" autocomplete="off" bind:value={typed} readonly={finding} {@attach edit}
+      onkeydown={visit} onblur={() => document.hasFocus() && (store.typing = false)} />
+  {:else}
   <div class="path" bind:this={path}>
     {#if tab}
       {#if saved?.group}<span class="group">{saved.group.name}</span>{/if}
@@ -34,8 +76,10 @@
         {#if i}<Icon name="chevron" size={12} />{/if}
         <button class={["o", { here: i === crumbs.length - 1, target: drag.target?.crumb && drag.target.path === crumb.path }]} data-crumb={crumb.path} onclick={() => store.go(tab, crumb.path)}>{crumb.name}</button>
       {/each}
+      <button class="rest" onclick={() => (store.typing = true)} disabled={!store.online} aria-label="Type a path" title={keys("Type a path (Ctrl+L)")}></button>
     {:else}<span class="none">Not connected</span>{/if}
   </div>
+  {/if}
   <label class={{ disabled: !tab }}>
     <Icon name="search" size={14} />
     {#if tab}
@@ -53,6 +97,10 @@
   .path { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 34px; margin-left: 6px; padding: 0 5px; border-radius: 6px; background: var(--tint); overflow: hidden; white-space: nowrap; }
   .group { flex: none; height: 24px; padding: 0 9px; margin-right: 4px; border-radius: 4px; background: var(--fill); color: #fff; font-weight: 600; line-height: 24px; }
   .path button { flex: none; height: 26px; padding: 0 7px; border-radius: 4px; }
+  .path .rest { flex: 1 0 28px; align-self: stretch; height: auto; }
+  .path .rest:not(:disabled) { cursor: text; }
+  .type { height: 34px; padding: 0 12px; user-select: text; }
+  .type:focus { outline: 0; box-shadow: inset 0 0 0 1px var(--accent); }
   .path .here { font-weight: 600; }
   .path .target { background: var(--fill); }
   .none { padding: 0 7px; color: #c3c5cc; }

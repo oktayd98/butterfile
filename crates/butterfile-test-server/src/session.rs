@@ -216,7 +216,8 @@ impl server::Handler for SshSession {
 
 enum Open {
     File(Node),
-    Dir(std::vec::IntoIter<(String, Node)>),
+    /// The path, and what was not sent yet.
+    Dir(String, std::vec::IntoIter<(String, Node)>),
 }
 
 struct SftpSession {
@@ -235,7 +236,7 @@ impl SftpSession {
     }
 
     fn attributes(&self, path: &SftpString) -> Result<FileAttributes, StatusCode> {
-        let path = normalize(&path.to_string_lossy());
+        let path = self.files.resolve(&normalize(&path.to_string_lossy()));
         self.files.target(&path).map(|node| self.files.attributes(&path, &node)).ok_or(StatusCode::NoSuchFile)
     }
 
@@ -368,17 +369,17 @@ impl russh_sftp::server::Handler for SftpSession {
     async fn opendir(&mut self, id: u32, path: SftpString) -> Result<Handle, StatusCode> {
         let path = normalize(&path.to_string_lossy());
         let children = self.files.children(&path).ok_or(StatusCode::NoSuchFile)?;
-        Ok(self.insert(id, Open::Dir(children.into_iter())))
+        Ok(self.insert(id, Open::Dir(self.files.resolve(&path), children.into_iter())))
     }
 
     async fn readdir(&mut self, id: u32, handle: SftpHandle) -> Result<Name, StatusCode> {
-        let Some(Open::Dir(rest)) = self.handles.get_mut(handle.as_bytes()) else {
+        let Some(Open::Dir(path, rest)) = self.handles.get_mut(handle.as_bytes()) else {
             return Err(StatusCode::Failure);
         };
         let files: Vec<File> = rest
             .take(READDIR_BATCH)
             .map(|(name, node)| {
-                let attrs = node.attributes(&name);
+                let attrs = self.files.attributes(&format!("{}/{name}", path.trim_end_matches('/')), &node);
                 File::new(name, attrs)
             })
             .collect();

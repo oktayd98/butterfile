@@ -27,7 +27,7 @@ await drive(root, out, {}, async ({ c, shot, until, has, click, mouse, type, inv
   await click(".row", "site", 2); await listed("index.html");
 
   // new folder
-  await menu("no such row"); ok((await items()).join() === "New folder", "empty area: only new folder"); await click(".menu button", "New folder");
+  await menu("no such row"); ok((await items()).join() === "Copy path,New folder,New file", "empty area: nothing about files"); await click(".menu button", "New folder");
   await type("assets"); await submit(); await has('"assets" already exists'); await shot("22-name"); ok(true, "existing name refused");
   await c.evaluate(`document.querySelector("dialog input").select()`); await type("a/b"); await submit(); await has("cannot contain"); ok(true, "slash refused");
   await c.evaluate(`document.querySelector("dialog input").select()`); await type("Yeni İş"); await submit(); await closed(); await listed("Yeni İş");
@@ -35,7 +35,7 @@ await drive(root, out, {}, async ({ c, shot, until, has, click, mouse, type, inv
 
   // rename
   await key("F2", 113); await until(`document.querySelector("dialog input")?.value==="Yeni İş"`, "F2"); await type("arşiv"); await submit(); await closed(); await listed("arşiv"); await listed("Yeni İş", false); ok(true, "folder renamed");
-  await menu("index.html"); await shot("23-menu"); ok((await items()).join() === "Download,Rename,Delete…,New folder", "menu: " + (await items())); await click(".menu button", "Rename");
+  await menu("index.html"); await shot("23-menu"); ok((await items()).join() === "Download,Rename,Permissions…,Copy path,Delete…,New folder,New file", "menu: " + (await items())); await click(".menu button", "Rename");
   ok(await c.evaluate(`(()=>{const i=document.querySelector("dialog input");return i.value.slice(i.selectionStart,i.selectionEnd)==="index"})()`), "extension is not selected");
   await type("ana"); await submit(); await closed(); await listed("ana.html"); ok((await selected()) === "ana.html", "file renamed");
 

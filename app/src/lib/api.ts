@@ -106,6 +106,14 @@ export const api = {
       "move_entries", { server, from, names, to, overwrite },
     ),
   createFolder: (server: string, path: string, name: string) => invoke<void>("create_folder", { server, path, name }),
+  createFile: (server: string, path: string, name: string) => invoke<void>("create_file", { server, path, name }),
+  /** Where `typed` leads from the folder `open`. Fails if nothing is there. */
+  findPath: (server: string, open: string, typed: string) =>
+    invoke<{ path: string; folder: boolean }>("find_path", { server, open, typed }),
+  readPermissions: (server: string, path: string, names: string[]) =>
+    invoke<number[]>("read_permissions", { server, path, names }),
+  changePermissions: (server: string, path: string, names: string[], set: number, clear: number) =>
+    invoke<{ count: number; failure: Failure | null }>("change_permissions", { server, path, names, set, clear }),
   rename: (server: string, path: string, from: string, to: string) =>
     invoke<void>("rename_entry", { server, path, from, to }),
   /** Resolves to `false` if it was stopped with `stopRemoval`. */

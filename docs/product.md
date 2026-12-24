@@ -30,6 +30,8 @@ The app is in English only.
 
 - **Tabs:** At the very top. Each server connection is a tab.
 - **Navigation bar:** Below the tabs: back, forward, refresh, folder path and search box.
+- **Typing a path:** The address bar shows the folders as buttons. A click beside them, Ctrl+L or Alt+D (Command+L on macOS) turns it into a text field. It takes full paths, paths that start at the open folder, and `~`. The path of a file opens its folder with the file selected. If nothing is there, the open folder stays.
+- **Right-click menu on the server:** Download, rename, permissions, copy path, delete, new folder and new file.
 - **Server list:** Saved servers on the left. A group is optional; servers without one are under "Ungrouped". Each group opens and closes, and stays in the list when it is empty. Dragging a server moves it into or out of a group.
 - **File list:** The main area in the middle. Shows name, date, size, ownership and permissions.
 - **Drag and drop:** Between the computer and the server, and between folders on the server.
@@ -57,6 +59,8 @@ The app is in English only.
 - Dragging within the server moves the file; dragging between the computer and the server copies it.
 - If the target has files with the same names, nothing is sent until the user decides: overwrite, overwrite only files that are older, or skip them. Both dates and sizes are shown.
 - An upload has a temporary name (`<name>.<8 characters>.butterfile-part`) until it is complete, so a stopped upload never leaves an unfinished file under the real name, and a file that is being overwritten stays intact. If the new file cannot get the owner of the old one, or the folder does not allow new files, the old file is written directly.
+- Changing permissions affects only the selected items, not what is inside a selected folder. If the items differ, only the boxes the user touches change. For a link, the permissions of its target are shown and changed.
+- A new file is empty and never replaces an existing one.
 - Closing the app while transfers run asks first. If the user agrees, they are stopped and unfinished files are removed.
 - If the server asks for the password as a question, the saved password is sent once by itself. Any other question, such as a one-time code, is shown to the user; the answer is not saved. If the login fails, the message says what the server accepts.
 - When the connection is lost, the tab does not close; the state is shown and reconnecting is offered.

@@ -10,7 +10,7 @@ use std::{
 use butterfile_core::{
     Auth, ConnectOptions, Connection, Entry, EntryKind, Error, Group, HostKey, Login, LoginPrompts,
     LoginQuestion, OnConflict, Secret, Server, Settings, StoredHostKeys, child_path, join_remote, list_local,
-    local_roots, new_id, sort_key,
+    local_roots, new_id, sort_key, typed_path,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -516,6 +516,63 @@ pub async fn create_folder(app: State<'_, App>, server: String, path: String, na
 }
 
 #[tauri::command]
+pub async fn create_file(app: State<'_, App>, server: String, path: String, name: String) -> Answer<()> {
+    Ok(app.session(&server)?.sftp.create_file(&child_path(&path, &name)?).await?)
+}
+
+/// Where a path that the user typed leads.
+#[derive(Serialize)]
+pub struct Found {
+    path: String,
+    folder: bool,
+}
+
+/// `open`: the folder on screen, where a relative path starts.
+#[tauri::command]
+pub async fn find_path(app: State<'_, App>, server: String, open: String, typed: String) -> Answer<Found> {
+    let session = app.session(&server)?;
+    let path = typed_path(&typed, &open, &session.home);
+    let folder = session.sftp.stat(&path).await?.kind == EntryKind::Dir;
+    Ok(Found { path, folder })
+}
+
+fn child_paths(dir: &str, names: &[String]) -> Result<Vec<String>, Error> {
+    names.iter().map(|name| child_path(dir, name)).collect()
+}
+
+#[tauri::command]
+pub async fn read_permissions(
+    app: State<'_, App>,
+    server: String,
+    path: String,
+    names: Vec<String>,
+) -> Answer<Vec<u32>> {
+    Ok(app.session(&server)?.sftp.modes(&child_paths(&path, &names)?).await?)
+}
+
+#[derive(Serialize)]
+pub struct Changed {
+    count: usize,
+    /// Why the others were not changed.
+    failure: Option<Failure>,
+}
+
+/// `set` and `clear`: the permission bits to turn on and off.
+#[tauri::command]
+pub async fn change_permissions(
+    app: State<'_, App>,
+    server: String,
+    path: String,
+    names: Vec<String>,
+    set: u32,
+    clear: u32,
+) -> Answer<Changed> {
+    let sftp = app.session(&server)?.sftp.clone();
+    let (count, error) = sftp.change_modes(&child_paths(&path, &names)?, set, clear).await;
+    Ok(Changed { count, failure: error.map(Failure::from) })
+}
+
+#[tauri::command]
 pub async fn rename_entry(
     app: State<'_, App>,
     server: String,
@@ -537,7 +594,7 @@ pub async fn remove_entries(
     progress: Channel<(u64, u64)>,
 ) -> Answer<bool> {
     let session = app.session(&server)?;
-    let paths = names.iter().map(|name| child_path(&path, name)).collect::<Result<Vec<_>, _>>()?;
+    let paths = child_paths(&path, &names)?;
     let (stop, stopped) = oneshot::channel();
     *app.removal.lock().unwrap() = Some(stop);
 

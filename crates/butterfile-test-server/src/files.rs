@@ -121,14 +121,16 @@ impl Files {
 
     /// Like a server where the account is not the administrator: the owner cannot be changed.
     pub(crate) fn change(&self, path: &str, attrs: &FileAttributes) -> Result<(), StatusCode> {
+        let path = &self.resolve(path);
+        let mode = self.get(path).ok_or(StatusCode::NoSuchFile)?.attributes(path).permissions.unwrap_or(0);
         let mut all = self.1.lock().unwrap();
-        let mut meta = *all.get(path).unwrap_or(&DEFAULT);
+        let mut meta = *all.get(path).unwrap_or(&Meta { mode: mode & 0o7777, ..DEFAULT });
         if meta.uid != DEFAULT.uid || attrs.uid.is_some_and(|uid| uid != meta.uid) {
             return Err(StatusCode::PermissionDenied);
         }
         meta.gid = attrs.gid.unwrap_or(meta.gid);
         meta.mode = attrs.permissions.map_or(meta.mode, |mode| mode & 0o7777);
-        all.insert(path.into(), meta);
+        all.insert(path.clone(), meta);
         Ok(())
     }
 
@@ -256,6 +258,7 @@ impl Files {
         dirs.remove(path);
         let (parent, name) = split(path);
         dirs.get_mut(parent).and_then(|dir| dir.remove(name));
+        self.1.lock().unwrap().remove(path);
         Ok(())
     }
 

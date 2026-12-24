@@ -5,7 +5,7 @@
   import Modal from "./Modal.svelte";
 
   let { old, isDir }: { old: string | null; isDir: boolean } = $props();
-  const title = $derived(old === null ? "New folder" : "Rename");
+  const title = $derived(old !== null ? "Rename" : isDir ? "New folder" : "New file");
   let name = $state(untrack(() => old ?? ""));
   let error = $state("");
   let saving = $state(false);
