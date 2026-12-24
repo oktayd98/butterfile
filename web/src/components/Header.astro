@@ -1,0 +1,65 @@
+---
+import Logo from './Logo.astro';
+
+const links = [
+  ['#drag', 'Drag and drop'],
+  ['#colors', 'Colors'],
+  ['#terminal', 'Terminal'],
+  ['#safety', 'Safety'],
+];
+---
+
+<header>
+  <div class="wrap">
+    <a class="home" href="#top">
+      <Logo size={34} />
+      Butterfile
+    </a>
+    <nav class="wide-only" aria-label="Page sections">
+      {links.map(([href, label]) => (
+        <a href={href}>{label}</a>
+      ))}
+    </nav>
+  </div>
+</header>
+
+<style>
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--black);
+  }
+
+  .wrap {
+    display: flex;
+    align-items: center;
+    height: 76px;
+  }
+
+  a {
+    text-decoration: none;
+  }
+
+  .home {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--white);
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  nav {
+    display: flex;
+    gap: 28px;
+    margin-left: auto;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  nav a {
+    padding: 12px 0;
+  }
+</style>

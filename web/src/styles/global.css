@@ -1,0 +1,144 @@
+:root {
+  --black: #000;
+  --ink: #17130a;
+  --white: #f1f1f3;
+  --text: #c6c8cf;
+  --muted: #b9bbc3;
+  --panel: #1e1f23;
+  --panel-raised: #2a2b30;
+  --panel-deep: #141518;
+  --line: #34363c;
+  --yellow: #ffd668;
+  --amber: #f0b43c;
+  --fold: #b9852a;
+  --production: #98372a;
+  --production-line: #ff8f7c;
+  --production-tint: #44292a;
+  --test-line: #7cbcff;
+  --personal-line: #b9cf6c;
+  --sans: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', 'Cascadia Mono', Consolas, monospace;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--black);
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  color: var(--white);
+  font: 400 18px/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2 {
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: clamp(44px, 7vw, 100px);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+}
+
+h3 {
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+b,
+strong {
+  font-weight: 600;
+}
+
+a {
+  color: var(--white);
+}
+
+a:hover {
+  color: var(--yellow);
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+section {
+  position: relative;
+  scroll-margin-top: 60px;
+}
+
+.wrap {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 40px;
+}
+
+.badge {
+  padding: 2px 9px;
+  border-radius: 4px;
+  background: var(--production);
+  color: #fff;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .wrap {
+    padding: 0 20px;
+  }
+
+  .wide-only {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

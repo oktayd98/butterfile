@@ -1,0 +1,110 @@
+---
+import { offeredSystems } from '../config';
+import DownloadOptions from './DownloadOptions.astro';
+
+const onMac = offeredSystems.some(({ id }) => id === 'mac');
+---
+
+<section id="download">
+  <div class="page" data-curl>
+    <canvas aria-hidden="true"></canvas>
+    <div class="corner" aria-hidden="true"></div>
+    <div class="wrap">
+      <h2>Download Butterfile</h2>
+      <div class="details">
+        <p>
+          {onMac
+            ? 'Butterfile runs on Windows and macOS.'
+            : 'Butterfile runs on Windows for now, and the macOS version comes next.'}{' '}
+          It connects over SFTP. FTP and FTPS are planned.
+        </p>
+        <div class="action">
+          <DownloadOptions dark />
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { drawInView, isNarrow } from '../lib/motion';
+  import { PaperCanvas } from '../lib/papers/canvas';
+  import { rise } from '../lib/papers/scenes';
+
+  const section = document.querySelector<HTMLElement>('#download')!;
+  const canvas = section.querySelector('canvas')!;
+  const action = section.querySelector('.action')!;
+  const papers = new PaperCanvas({ main: canvas }, '120 74 8');
+
+  drawInView(section, ({ time }) => {
+    const narrow = isNarrow();
+    const clearBelow =
+      action.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top + 8;
+    const area = { width: papers.width, height: papers.height, narrow };
+    papers.draw(rise(area, time, clearBelow), narrow);
+  });
+</script>
+
+<style>
+  section {
+    background: #101114;
+  }
+
+  .page {
+    --curl: 220px;
+    position: relative;
+    padding: 170px 0 150px;
+    background: var(--yellow);
+    color: var(--ink);
+    clip-path: polygon(0 0, calc(100% - var(--curl)) 0, 100% var(--curl), 100% 100%, 0 100%);
+    overflow: hidden;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .corner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: var(--curl);
+    height: var(--curl);
+    border-radius: 0 0 0 34px;
+    background: #b9852a;
+  }
+
+  .wrap {
+    position: relative;
+  }
+
+  h2 {
+    margin-bottom: 30px;
+    font-size: clamp(60px, 12vw, 178px);
+    line-height: 0.9;
+    letter-spacing: -0.055em;
+  }
+
+  .details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 36px 80px;
+  }
+
+  p {
+    flex: 1 1 340px;
+    max-width: 560px;
+    font-size: 20px;
+  }
+
+  @media (max-width: 900px) {
+    .page {
+      padding-bottom: 230px;
+    }
+  }
+</style>

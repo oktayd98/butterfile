@@ -72,6 +72,7 @@ On Windows, clone into a folder with a short path, such as `C:\src\butterfile`; 
 | `app/src` | The UI ([Svelte 5](https://svelte.dev), TypeScript) |
 | `app/e2e` | Scripts that drive and measure the app in a real window |
 | `docs` | Product decisions, measurements and release notes |
+| `web` | The [website](https://oktayd98.github.io/butterfile/) ([Astro](https://astro.build)) |
 
 ### Rules for the code
 
