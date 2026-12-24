@@ -16,6 +16,8 @@ pub enum Error {
     NotFound(String),
     #[error("not a regular file: {0}")]
     NotAFile(String),
+    #[error("the file is larger than {0} MB")]
+    TooLarge(u64),
     #[error("invalid name: {0}")]
     InvalidName(String),
     #[error("no permission: {0}")]

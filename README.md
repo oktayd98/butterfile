@@ -14,6 +14,7 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 ## Features
 
 - **Files:** browse, upload, download, move, rename and delete. Folders with 50,000 files open and scroll smoothly.
+- **Open and edit:** double-click a file on the server to edit text with syntax colors, look at a picture, or play a video or sound, each in its own window.
 - **Drag and drop:** between your computer and the server, between folders on the server, and to and from Explorer or Finder.
 - **Terminal:** opens in the same window, on the same connection.
 - **Transfers:** a queue with progress, pause, cancel and retry. Nothing is overwritten without asking.
@@ -28,7 +29,8 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 - Deleting on the server is final; there is no trash. The app asks first.
 - Moving never merges folders that have the same name.
 - In the panel with your computer's files you cannot create, rename or delete, and it is refreshed with F5 only.
-- FTP, S3, folder synchronization and editing files inside the app are not part of the first version.
+- Only text stored as UTF-8 can be edited, up to 20 MB. Which videos play depends on the system. Opening files this way has been tried on Windows only.
+- FTP, S3 and folder synchronization are not part of the first version.
 
 ## Contributing
 

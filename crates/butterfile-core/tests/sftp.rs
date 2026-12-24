@@ -296,6 +296,24 @@ async fn deletes_folders_but_never_what_links_point_to() {
 }
 
 #[tokio::test]
+async fn reads_and_writes_whole_files() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = connect(&server).await;
+
+    let long = vec![b'x'; 700_000];
+    sftp.write("/site/note.txt", &long).await.unwrap();
+    assert_eq!(sftp.read("/site/note.txt", 700_000).await.unwrap(), long);
+    assert!(matches!(sftp.read("/site/note.txt", 699_999).await, Err(Error::TooLarge(0))));
+
+    // Nothing of the longer content is left.
+    sftp.write("/site/note.txt", "kısa".as_bytes()).await.unwrap();
+    assert_eq!(sftp.read("/site/note.txt", 100).await.unwrap(), "kısa".as_bytes());
+    sftp.write("/site/note.txt", b"").await.unwrap();
+    assert!(sftp.read("/site/note.txt", 100).await.unwrap().is_empty());
+    assert!(matches!(sftp.read("/site/none", 100).await, Err(Error::NotFound(_))));
+}
+
+#[tokio::test]
 async fn replaces_files_but_never_folders() {
     for no_posix_rename in [false, true] {
         let files = Files::sample();

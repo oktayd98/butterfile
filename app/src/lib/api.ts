@@ -61,6 +61,18 @@ async function listing(command: string, args: Record<string, string>): Promise<L
   return typeof answer === "string" ? JSON.parse(answer) : answer;
 }
 
+/** Commands of a file window; they act on the file of the window that calls them. */
+export const file = {
+  info: () => invoke<{ server: string; path: string; kind: "text" | "image" | "media" }>("file_info"),
+  size: () => invoke<number>("file_size"),
+  read: async () => new Uint8Array(await invoke<ArrayBuffer | number[]>("read_file")),
+  write: (content: Uint8Array, overwrite: boolean) =>
+    invoke<void>("write_file", content, { headers: overwrite ? { overwrite: "1" } : {} }),
+  mark: (dirty: boolean) => invoke<void>("mark_file", { dirty }),
+  close: () => invoke<void>("close_file"),
+  keep: () => invoke<void>("keep_file"),
+};
+
 export const api = {
   loadSettings: () => invoke<Servers>("load_settings"),
   saveServer: (form: ServerForm) => invoke<Servers & { id: string }>("save_server", { form }),
@@ -96,6 +108,8 @@ export const api = {
   steer: (id: number, action: "pause" | "resume" | "cancel" | "forget") =>
     invoke<void>("steer_transfer", { id, action }),
   retry: (id: number, overwrite: boolean) => invoke<void>("retry_transfer", { id, overwrite }),
+  /** Resolves to `false` if `path` is a link to a folder. */
+  openFile: (server: string, path: string, link: boolean) => invoke<boolean>("open_file", { server, path, link }),
   startDrag: (server: string, from: string, items: Dragged[]) =>
     invoke<void>("start_drag", { server, from, items }),
   openTerminal: (server: string, columns: number, rows: number, onOutput: (bytes: Uint8Array) => void) => {

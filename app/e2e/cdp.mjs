@@ -1,10 +1,10 @@
 // Small client that talks to WebView2 over the Chrome DevTools Protocol (Node 22, no dependencies).
-export async function connect(port = 9333) {
+export async function connect(port = 9333, known = []) {
   let page;
   for (let i = 0; i < 100 && !page; i++) {
     try {
       const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      page = pages.find((p) => p.type === "page");
+      page = pages.find((p) => p.type === "page" && !known.includes(p.id));
     } catch {}
     if (!page) await new Promise((r) => setTimeout(r, 100));
   }
@@ -34,5 +34,5 @@ export async function connect(port = 9333) {
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
-  return { send, evaluate, on: (name, fn) => listeners.set(name, fn), close: () => socket.close() };
+  return { id: page.id, send, evaluate, on: (name, fn) => listeners.set(name, fn), close: () => socket.close() };
 }

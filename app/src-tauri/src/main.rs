@@ -4,6 +4,7 @@ mod commands;
 #[cfg(feature = "demo-server")]
 mod demo;
 mod drag;
+mod files;
 mod session;
 mod terminal;
 mod updates;
@@ -15,7 +16,14 @@ use tauri::{Emitter, Manager};
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .register_asynchronous_uri_scheme_protocol("remote", |context, request, responder| {
+            let (app, window) = (context.app_handle().clone(), context.webview_label().to_owned());
+            tauri::async_runtime::spawn(async move { responder.respond(files::serve(app, window, request).await) });
+        })
+        .on_window_event(files::on_window_event)
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            own_quit(app.handle())?;
             let handle = app.handle().clone();
             let transfers = Transfers::new(move |transfer| {
                 let _ = handle.emit("transfer", transfer);
@@ -34,6 +42,7 @@ fn main() {
                 Vault::System,
             );
             app.manage(App::new(store, vault, transfers));
+            app.manage(files::Files::default());
             app.manage(updates::Updates::default());
             updates::start(app.handle());
             Ok(())
@@ -62,6 +71,14 @@ fn main() {
             commands::steer_transfer,
             commands::retry_transfer,
             drag::start_drag,
+            files::open_file,
+            files::file_info,
+            files::file_size,
+            files::read_file,
+            files::write_file,
+            files::mark_file,
+            files::close_file,
+            files::keep_file,
             terminal::open_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
@@ -79,4 +96,23 @@ fn main() {
                 updates::install_on_exit(app);
             }
         });
+}
+
+/// The system's own "Quit" ends the app without closing the windows, which would lose unsaved
+/// changes in open files. This one closes the main window, and that asks.
+#[cfg(target_os = "macos")]
+fn own_quit(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.first() {
+        first.remove_at(first.items()?.len() - 1)?;
+        first.append(&MenuItem::with_id(app, "quit", "Quit Butterfile", true, Some("Cmd+Q"))?)?;
+    }
+    app.set_menu(menu)?;
+    app.on_menu_event(|app, event| {
+        if event.id() == "quit" {
+            files::close_main(app);
+        }
+    });
+    Ok(())
 }

@@ -190,6 +190,8 @@ class Store {
   /** Whether the settings dialog is open. */
   settings = $state(false);
   update = $state.raw<UpdatePhase>({ kind: "unknown" });
+  /** Files open in windows of their own. */
+  files = $state.raw<{ server: string; dirty: boolean }[]>([]);
   questions = $state.raw<HostKeyQuestion[]>([]);
   changedKey = $state.raw<{ server: Server; expected: string; presented: string } | null>(null);
 
@@ -215,6 +217,12 @@ class Store {
       listen<HostKeyQuestion>("host-key", ({ payload }) => (this.questions = [...this.questions, payload])),
       listen<string>("disconnected", ({ payload }) => this.#lost(payload)),
       listen<Transfer>("transfer", ({ payload }) => this.#transferred(payload)),
+      listen<{ server: string; dirty: boolean }[]>("files", ({ payload }) => {
+        const before = this.files;
+        this.files = payload;
+        for (const { server } of before) this.#settle(server);
+      }),
+      listen<{ server: string; path: string }>("saved", ({ payload }) => this.#reload(payload.server, parent(payload.path))),
       listen<UpdatePhase>("update", ({ payload }) => (this.update = payload)),
       listen<DragProgress>("drag-out", ({ payload }) => this.#dragged(payload)),
     ]);
@@ -236,6 +244,12 @@ class Store {
 
   /** Restarting cuts off running transfers, so those need a second click. */
   async restartToUpdate(sure = false) {
+    const dirty = this.files.filter((file) => file.dirty).length;
+    if (dirty && !sure) {
+      return this.say(`${items(dirty, "open file")} ${dirty === 1 ? "has" : "have"} changes that are not saved. Save them first.`, [
+        { label: "Restart anyway", run: () => void this.restartToUpdate(true) },
+      ]);
+    }
     if (this.active && !sure) {
       return this.say(`${items(this.active, "transfer")} still running. Restarting stops ${this.active === 1 ? "it" : "them"}.`, [
         { label: "Restart anyway", run: () => void this.restartToUpdate(true) },
@@ -315,8 +329,9 @@ class Store {
     if (!this.tabs.some((t) => t.server === tab.server) && !this.#busy(tab.server)) this.#drop(tab.server);
   }
 
-  /** After the last tab closes, the connection stays open until running transfers finish. */
+  /** After the last tab closes, the connection stays open for running transfers and open files. */
   #busy = (server: string) =>
+    this.files.some((f) => f.server === server) ||
     this.transfers.some((t) => t.server === server && ["running", "waiting", "paused"].includes(t.state)) ||
     this.dragOuts.some((d) => d.server === server && d.state === "running");
 
@@ -411,6 +426,21 @@ class Store {
     tab.history = [...tab.history.slice(0, tab.at + 1), path];
     tab.at++;
     void this.load(tab);
+  }
+
+  /** Opens item `i`: a folder in the list, a file in its own window. */
+  async enter(tab: Tab, i: number) {
+    const path = tab.child(i);
+    const kind = tab.data.kinds[i];
+    if (kind === DIR) return this.go(tab, path);
+    // 3: devices and the like, which have no content to show.
+    if (!this.online || kind === 3) return;
+    try {
+      // The list does not say whether a link leads to a folder or a file.
+      if (!(await api.openFile(tab.server, path, kind === 2))) this.go(tab, path);
+    } catch (error) {
+      this.say(`Could not open "${tab.data.names[i]}": ${failure(error).message}.`);
+    }
   }
 
   step(tab: Tab, by: number) {

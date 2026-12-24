@@ -250,7 +250,19 @@ pub async fn connect(handle: AppHandle, app: State<'_, App>, server: String) -> 
     let sftp = connection.open_sftp().await?;
     let home = sftp.canonicalize(".").await?;
     let session = Arc::new(Session { connection, sftp, home: home.clone() });
-    app.sessions.lock().unwrap().insert(server.clone(), session.clone());
+    // A file window and the main window may connect again at the same time.
+    let other = {
+        let mut sessions = app.sessions.lock().unwrap();
+        let other = sessions.get(&server).filter(|s| !s.connection.is_closed()).cloned();
+        if other.is_none() {
+            sessions.insert(server.clone(), session.clone());
+        }
+        other
+    };
+    if let Some(other) = other {
+        let _ = session.connection.disconnect().await;
+        return Ok(other.home.clone());
+    }
 
     let watched = session.connection.clone();
     let weak = Arc::downgrade(&session);

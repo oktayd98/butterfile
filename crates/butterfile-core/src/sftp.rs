@@ -264,6 +264,33 @@ impl Sftp {
         Ok(RemoteFile { file })
     }
 
+    /// The whole content of a file of at most `limit` bytes. The size the server reports is not
+    /// trusted: files under `/proc` report 0.
+    pub async fn read(&self, path: &str, limit: u64) -> Result<Vec<u8>> {
+        let mut file = self.open_read(path).await?;
+        let mut content = Vec::new();
+        let mut buffer = vec![0; COPY_BUFFER];
+        loop {
+            match file.read(&mut buffer).await? {
+                0 => return Ok(content),
+                read => content.extend_from_slice(&buffer[..read]),
+            }
+            if content.len() as u64 > limit {
+                return Err(Error::TooLarge(limit / (1024 * 1024)));
+            }
+        }
+    }
+
+    /// Replaces the content of a file, or creates it. The file itself stays the same, so its owner,
+    /// permissions and links are kept; if this fails, the file may be incomplete.
+    pub async fn write(&self, path: &str, content: &[u8]) -> Result<()> {
+        let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::TRUNCATE;
+        let mut file = self.transfer.open_with_flags(path, flags).await.map_err(|e| Error::sftp(path, e))?;
+        file.write_all(content).await?;
+        file.close().await?;
+        Ok(())
+    }
+
     /// Returns everything under `root`, parent folders first. Symbolic links are not followed.
     pub async fn walk(&self, root: &str) -> Result<Vec<WalkItem>> {
         let mut found = Vec::new();

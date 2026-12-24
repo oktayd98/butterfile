@@ -59,13 +59,13 @@ The app is in English only.
 - When the connection is lost, the tab does not close; the state is shown and reconnecting is offered.
 - For accounts that cannot open a terminal (SFTP access only), the panel says why.
 - Updates install automatically when the app closes, on both platforms, unless the user turns this off in the settings. "Restart to update" in the status bar installs at once. A running transfer is never cut off without asking.
+- Double-clicking a file on the server opens it in its own window: text in an editor, pictures, video and sound in a viewer. Other files are only explained, not shown. Ctrl+S (Command+S on macOS) saves; closing a window with unsaved changes asks first. If someone else changed the file in the meantime, the user is asked before it is overwritten.
 
 ## Not in the first version
 
 - FTP/FTPS, S3 and other kinds of storage
 - Direct transfer between two servers
 - Folder synchronization
-- Editing files inside the app
 
 ## Technical risks
 

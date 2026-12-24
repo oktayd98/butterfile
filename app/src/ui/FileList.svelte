@@ -202,8 +202,9 @@
 
   function enter(row: number) {
     const i = pane.rows[row];
-    // The list does not say whether a link leads to a folder or a file, so try to open it.
-    if (i !== undefined && (pane.data.kinds[i] === DIR || pane.data.kinds[i] === 2)) pane.go(pane.child(i));
+    if (i === undefined) return;
+    if (!pane.local) void store.enter(pane as Tab, i);
+    else if (pane.data.kinds[i] === DIR || pane.data.kinds[i] === 2) pane.go(pane.child(i));
   }
 
   function key(event: KeyboardEvent) {
