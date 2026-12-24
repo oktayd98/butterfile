@@ -17,7 +17,7 @@ on:
     tags: ["v*"]
     # For branches only; GitHub ignores this list for tags.
     paths: [Cargo.lock, "**/Cargo.toml", .github/workflows/release.yml]
-    branches: [master, claude/project-thread-9n5uxx]
+    branches: [master]
   schedule:
     - cron: "17 3 */5 * *"
 
