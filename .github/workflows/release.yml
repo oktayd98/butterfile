@@ -24,6 +24,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RUST: 1.100.1
+
 defaults:
   run:
     shell: bash
@@ -48,7 +51,7 @@ jobs:
         with:
           node-version: 22
       - &rust
-        run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
       - &compiled
         id: compiled
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -57,7 +60,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/release.yml') }}
+          key: release-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           # A release right after a package change starts from the previous packages. Master starts from
           # nothing, so that old packages do not pile up.
           restore-keys: ${{ github.ref_type == 'tag' && format('release-{0}-{1}-', runner.os, runner.arch) || '' }}
@@ -124,7 +127,11 @@ jobs:
     # it often waits five to ten minutes for it.
     runs-on: macos-15-intel
     timeout-minutes: 60
+    outputs: &macos-outputs
+      started: ${{ steps.started.outputs.started }}
     steps: &macos-steps
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - *checkout
       - *version
       - *node
@@ -161,22 +168,41 @@ jobs:
       - *clean
       - *save
 
-  # When GitHub finds no free machine for fifteen minutes, it cancels the job. This one then asks for the
-  # other kind of Mac. The run is still marked as failed, but the release is published. If this job gets
-  # no machine either, use "Re-run failed jobs" on the run; the tag does not have to be pushed again.
-  macos-second-try:
-    if: ${{ !cancelled() && needs.macos.result == 'cancelled' }}
+  # When GitHub finds no free Mac for fifteen minutes, it gives the job up before the first step. The
+  # next job then asks for the other kind of Mac. A build that started and failed is not repeated. The
+  # run is still marked as failed, but the release is published. If all of them find no Mac, use "Re-run
+  # failed jobs" on the run; the tag does not have to be pushed again.
+  macos-try-2:
     needs: macos
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.macos.result) && !needs.macos.outputs.started }}
     runs-on: macos-15
     timeout-minutes: 60
+    outputs: *macos-outputs
+    steps: *macos-steps
+
+  macos-try-3:
+    needs: macos-try-2
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.macos-try-2.result) && !needs.macos-try-2.outputs.started }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    outputs: *macos-outputs
+    steps: *macos-steps
+
+  macos-try-4:
+    needs: macos-try-3
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.macos-try-3.result) && !needs.macos-try-3.outputs.started }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs: *macos-outputs
     steps: *macos-steps
 
   # Only when both systems are ready: the website links to both files of the latest release.
   publish:
+    needs: [windows, macos, macos-try-2, macos-try-3, macos-try-4]
     if: >-
       ${{ !cancelled() && github.ref_type == 'tag' && needs.windows.result == 'success' &&
-      (needs.macos.result == 'success' || needs.macos-second-try.result == 'success') }}
-    needs: [windows, macos, macos-second-try]
+      (needs.macos.result == 'success' || needs.macos-try-2.result == 'success' ||
+      needs.macos-try-3.result == 'success' || needs.macos-try-4.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
