@@ -57,7 +57,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: release-${{ runner.os }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/release.yml') }}
+          key: release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/release.yml') }}
       - &packages
         run: npm ci --prefix app
       - run: npm run check --prefix app
@@ -99,9 +99,10 @@ jobs:
           key: ${{ steps.compiled.outputs.cache-primary-key }}
 
   macos:
-    # Apple silicon machines build this more than twice as fast as Intel ones. Keep everything in one
-    # job: when a run asks for a second Mac, GitHub often takes five to ten minutes to find one.
-    runs-on: macos-15
+    # The file works on both processor types wherever it is built. Apple silicon machines are faster,
+    # but GitHub often has none free, and then cancels the job after fifteen minutes. Keep everything in
+    # one job: when a run asks for a second Mac, it often waits five to ten minutes for it.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - *checkout
@@ -121,13 +122,11 @@ jobs:
           app=target/universal-apple-darwin/release/bundle/macos/Butterfile.app
           codesign --verify --deep --strict --verbose=2 "$app"
           lipo "$app/Contents/MacOS/butterfile" -verify_arch arm64 x86_64
-      - name: Check that the app starts and keeps running on both processor types
+      - name: Check that the app starts and keeps running
         run: |
-          for type in arm64 x86_64; do
-            arch -$type target/universal-apple-darwin/release/bundle/macos/Butterfile.app/Contents/MacOS/butterfile & pid=$!
-            sleep 10
-            kill $pid
-          done
+          target/universal-apple-darwin/release/bundle/macos/Butterfile.app/Contents/MacOS/butterfile & pid=$!
+          sleep 10
+          kill $pid
       - run: |
           mv target/universal-apple-darwin/release/bundle/dmg/Butterfile_*_universal.dmg Butterfile-macos.dmg
           mv target/universal-apple-darwin/release/bundle/macos/Butterfile.app.tar.gz Butterfile-macos.app.tar.gz
