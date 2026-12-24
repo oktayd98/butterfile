@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     outputs: &outputs
       started: ${{ steps.started.outputs.started }}
     steps: &mac-steps
@@ -46,42 +46,81 @@ jobs:
     steps:
       - run: echo "RESULTS mac=${{ needs.mac.result }}/${{ needs.mac.outputs.started }} mac-try-2=${{ needs.mac-try-2.result }}/${{ needs.mac-try-2.outputs.started }} mac-try-3=${{ needs.mac-try-3.result }}/${{ needs.mac-try-3.outputs.started }} mac-try-4=${{ needs.mac-try-4.result }}/${{ needs.mac-try-4.outputs.started }}"
 
-  broken:
-    runs-on: ubuntu-latest
+  apple:
+    runs-on: macos-15
     outputs: *outputs
-    steps: &broken-steps
+    steps: &apple-steps
       - id: started
         run: echo "started=true" >> "$GITHUB_OUTPUT"
-      - run: exit 1
+      - run: uname -m
 
-  broken-try-2:
-    needs: broken
-    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.broken.result) && !needs.broken.outputs.started }}
-    runs-on: ubuntu-latest
+  apple-try-2:
+    needs: apple
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.apple.result) && !needs.apple.outputs.started }}
+    runs-on: macos-15
     timeout-minutes: 60
     outputs: *outputs
-    steps: *broken-steps
+    steps: *apple-steps
 
-  broken-try-3:
-    needs: broken-try-2
-    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.broken-try-2.result) && !needs.broken-try-2.outputs.started }}
-    runs-on: ubuntu-latest
+  apple-try-3:
+    needs: apple-try-2
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.apple-try-2.result) && !needs.apple-try-2.outputs.started }}
+    runs-on: macos-15-intel
     timeout-minutes: 60
     outputs: *outputs
-    steps: *broken-steps
+    steps: *apple-steps
 
-  broken-try-4:
-    needs: broken-try-3
-    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.broken-try-3.result) && !needs.broken-try-3.outputs.started }}
-    runs-on: ubuntu-latest
+  apple-try-4:
+    needs: apple-try-3
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.apple-try-3.result) && !needs.apple-try-3.outputs.started }}
+    runs-on: macos-15
     timeout-minutes: 60
     outputs: *outputs
-    steps: *broken-steps
+    steps: *apple-steps
 
-  broken-show:
+  apple-show:
     if: always()
-    needs: [broken, broken-try-2, broken-try-3, broken-try-4]
+    needs: [apple, apple-try-2, apple-try-3, apple-try-4]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "RESULTS broken=${{ needs.broken.result }}/${{ needs.broken.outputs.started }} broken-try-2=${{ needs.broken-try-2.result }}/${{ needs.broken-try-2.outputs.started }} broken-try-3=${{ needs.broken-try-3.result }}/${{ needs.broken-try-3.outputs.started }} broken-try-4=${{ needs.broken-try-4.result }}/${{ needs.broken-try-4.outputs.started }}"
+      - run: echo "RESULTS apple=${{ needs.apple.result }}/${{ needs.apple.outputs.started }} apple-try-2=${{ needs.apple-try-2.result }}/${{ needs.apple-try-2.outputs.started }} apple-try-3=${{ needs.apple-try-3.result }}/${{ needs.apple-try-3.outputs.started }} apple-try-4=${{ needs.apple-try-4.result }}/${{ needs.apple-try-4.outputs.started }}"
+
+  older:
+    runs-on: macos-14
+    outputs: *outputs
+    steps: &older-steps
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - run: uname -m
+
+  older-try-2:
+    needs: older
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.older.result) && !needs.older.outputs.started }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *older-steps
+
+  older-try-3:
+    needs: older-try-2
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.older-try-2.result) && !needs.older-try-2.outputs.started }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *older-steps
+
+  older-try-4:
+    needs: older-try-3
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.older-try-3.result) && !needs.older-try-3.outputs.started }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *older-steps
+
+  older-show:
+    if: always()
+    needs: [older, older-try-2, older-try-3, older-try-4]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "RESULTS older=${{ needs.older.result }}/${{ needs.older.outputs.started }} older-try-2=${{ needs.older-try-2.result }}/${{ needs.older-try-2.outputs.started }} older-try-3=${{ needs.older-try-3.result }}/${{ needs.older-try-3.outputs.started }} older-try-4=${{ needs.older-try-4.result }}/${{ needs.older-try-4.outputs.started }}"
 

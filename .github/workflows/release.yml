@@ -24,6 +24,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RUST: 1.100.1
+
 defaults:
   run:
     shell: bash
@@ -48,7 +51,7 @@ jobs:
         with:
           node-version: 22
       - &rust
-        run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
       - &compiled
         id: compiled
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -57,7 +60,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/release.yml') }}
+          key: release-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           # A release right after a package change starts from the previous packages. Master starts from
           # nothing, so that old packages do not pile up.
           restore-keys: ${{ github.ref_type == 'tag' && format('release-{0}-{1}-', runner.os, runner.arch) || '' }}
