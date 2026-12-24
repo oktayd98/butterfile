@@ -103,11 +103,11 @@ jobs:
 
   macos:
     # The file works on both processor types wherever it is built. Apple silicon machines are faster,
-    # but GitHub often has none free, and then cancels the job after fifteen minutes. Keep everything in
-    # one job: when a run asks for a second Mac, it often waits five to ten minutes for it.
+    # but GitHub has one free less often. Keep everything in one job: when a run asks for a second Mac,
+    # it often waits five to ten minutes for it.
     runs-on: macos-15-intel
     timeout-minutes: 60
-    steps:
+    steps: &macos-steps
       - *checkout
       - *version
       - *node
@@ -143,10 +143,22 @@ jobs:
       - *clean
       - *save
 
+  # When GitHub finds no free machine for fifteen minutes, it cancels the job. This one then asks for the
+  # other kind of Mac. The run is still marked as failed, but the release is published. If this job gets
+  # no machine either, use "Re-run failed jobs" on the run; the tag does not have to be pushed again.
+  macos-second-try:
+    if: ${{ !cancelled() && needs.macos.result == 'cancelled' }}
+    needs: macos
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps: *macos-steps
+
   # Only when both systems are ready: the website links to both files of the latest release.
   publish:
-    if: github.ref_type == 'tag'
-    needs: [windows, macos]
+    if: >-
+      ${{ !cancelled() && github.ref_type == 'tag' && needs.windows.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos-second-try.result == 'success') }}
+    needs: [windows, macos, macos-second-try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
