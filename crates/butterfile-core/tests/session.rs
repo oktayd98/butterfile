@@ -7,10 +7,11 @@ use std::{
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, Direction, EntryKind, Error, Group, Login, Secret, Server, Settings, Sftp, Store, StoredHostKeys,
-    TerminalOutput, Transfer, TransferState, Transfers, Vault, list_local, local_roots,
+    Auth, ConnectOptions, Connection, Direction, EntryKind, Error, Group, Login, LoginPrompts, LoginQuestion,
+    OnConflict, Secret, Server, Settings, Sftp, Store, StoredHostKeys, TerminalOutput, Transfer,
+    TransferState, Transfers, Vault, list_local, local_roots,
 };
-use butterfile_test_server::{Files, Options, TestServer, USER, generated, random_host_key};
+use butterfile_test_server::{CODE, Files, Options, TestServer, USER, generated, random_host_key};
 
 struct TempDir(PathBuf);
 
@@ -259,10 +260,13 @@ async fn uploads_folders_and_asks_before_overwriting() {
     let id = watched.transfers.upload(sftp.clone(), "s1", vec![site], "/");
     let stopped = watched.reach(TransferState::Conflict).await;
     assert!(stopped.message.unwrap().contains("index.html"));
+    let [conflict] = stopped.conflicts.as_slice() else { panic!("{:?}", stopped.conflicts) };
+    assert_eq!((conflict.name.as_str(), conflict.size, conflict.old_size), ("site/index.html", 14, 36));
+    assert!(conflict.modified > conflict.old_modified);
     // Nothing may have been written while waiting for the decision.
     assert!(!sftp.exists("/site/new").await.unwrap());
 
-    watched.transfers.retry(id, sftp.clone(), true);
+    watched.transfers.retry(id, sftp.clone(), Some(OnConflict::Overwrite));
     let done = watched.reach(TransferState::Done).await;
     assert_eq!((done.files_done, done.files_total), (2, 2));
     assert_eq!(done.done, done.total);
@@ -308,7 +312,7 @@ async fn pause_stops_progress_and_cancel_removes_the_partial_file() {
 
     watched.transfers.cancel(id);
     watched.reach(TransferState::Cancelled).await;
-    assert!(!sftp.exists("/incoming/big.bin").await.unwrap());
+    assert!(sftp.list("/incoming").await.unwrap().is_empty());
 }
 
 /// One by one, 300 files would need more than 900 round trips of 40 ms.
@@ -342,7 +346,7 @@ async fn many_small_files_are_fast_on_a_slow_link_and_can_be_cancelled() {
     assert!(left.iter().all(|f| f.size == format!("content {}", f.name).len() as u64), "{left:?}");
     assert!(left.len() < 300 && left.len() == stopped.files_done, "{} {stopped:?}", left.len());
 
-    watched.transfers.retry(id, sftp.clone(), false);
+    watched.transfers.retry(id, sftp.clone(), None);
     let done = watched.reach(TransferState::Done).await;
     assert_eq!((done.files_done, done.done), (300, done.total));
     assert_eq!(files("/incoming/tree").await.len(), 300);
@@ -377,7 +381,7 @@ async fn downloads_folders_and_asks_before_overwriting() {
     assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1);
     assert_eq!(std::fs::read(dir.0.join("index.html")).unwrap(), b"mine");
 
-    watched.transfers.retry(id, sftp.clone(), true);
+    watched.transfers.retry(id, sftp.clone(), Some(OnConflict::Overwrite));
     let done = watched.reach(TransferState::Done).await;
     assert_eq!((done.files_done, done.files_total), (5, 5));
     assert_eq!(done.done, done.total);
@@ -435,4 +439,160 @@ fn local_folders_are_listed_without_hidden_items() {
 
     assert!(matches!(list_local(&dir.0.join("missing")), Err(Error::NotFound(_))));
     assert!(local_roots().iter().any(|root| dir.0.starts_with(root)));
+}
+
+#[tokio::test]
+async fn existing_files_can_be_skipped_or_replaced_only_if_older() {
+    let server = TestServer::start(Files::sample()).await.unwrap();
+    let (_connection, sftp) = sftp(&server).await;
+    let dir = TempDir::new("choice");
+    let site = dir.0.join("site");
+    std::fs::create_dir_all(&site).unwrap();
+    for name in ["index.html", "çalışma günlüğü.txt", "new.txt"] {
+        std::fs::write(site.join(name), "mine").unwrap();
+    }
+    let old = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    std::fs::File::options().write(true).open(site.join("index.html")).unwrap().set_modified(old).unwrap();
+    let before = server.files.read_all("/site/index.html").unwrap();
+
+    let watched = Watched::new();
+    let id = watched.transfers.upload(sftp.clone(), "s1", vec![site.clone()], "/");
+    assert_eq!(watched.reach(TransferState::Conflict).await.conflicts.len(), 2);
+    watched.transfers.retry(id, sftp.clone(), Some(OnConflict::Skip));
+    let done = watched.reach(TransferState::Done).await;
+    assert_eq!((done.files_done, done.files_total, done.skipped, done.done, done.total), (1, 1, 2, 4, 4));
+    assert!(done.conflicts.is_empty());
+    assert_eq!(server.files.read_all("/site/index.html").unwrap(), before);
+    assert_eq!(server.files.read_all("/site/new.txt").unwrap(), b"mine");
+
+    server.files.bytes("/site/new.txt", "theirs");
+    let watched = Watched::new();
+    let id = watched.transfers.upload(sftp.clone(), "s1", vec![site], "/");
+    watched.reach(TransferState::Conflict).await;
+    watched.transfers.retry(id, sftp.clone(), Some(OnConflict::Newer));
+    let done = watched.reach(TransferState::Done).await;
+    assert_eq!((done.files_done, done.skipped), (2, 1));
+    assert_eq!(server.files.read_all("/site/index.html").unwrap(), before);
+    assert_eq!(server.files.read_all("/site/çalışma günlüğü.txt").unwrap(), b"mine");
+}
+
+/// Whatever stops an upload, the real name shows either the old file or the complete new one.
+#[tokio::test]
+async fn an_unfinished_upload_never_has_the_real_name() {
+    let options = Options { one_way_latency: Duration::from_millis(20), ..Default::default() };
+    let server = TestServer::start_with(Files::sample(), options).await.unwrap();
+    let (connection, first) = sftp(&server).await;
+    let dir = TempDir::new("unfinished");
+    let big = dir.0.join("index.html");
+    std::fs::File::create(&big).unwrap().set_len(100 << 20).unwrap();
+    let before = server.files.read_all("/site/index.html").unwrap();
+    let names = async |sftp: &Sftp| {
+        let list = sftp.list("/site").await.unwrap();
+        list.into_iter().map(|e| e.name).filter(|n| n.starts_with("index.html")).collect::<Vec<_>>()
+    };
+    let begun = async |watched: &Watched| {
+        while watched.last().is_none_or(|t| t.done == 0) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+
+    let watched = Watched::new();
+    let id = watched.transfers.upload(first.clone(), "s1", vec![big], "/site");
+    watched.reach(TransferState::Conflict).await;
+    watched.transfers.retry(id, first.clone(), Some(OnConflict::Overwrite));
+    begun(&watched).await;
+    assert_eq!((names(&first).await.len(), watched.transfers.active()), (2, 1));
+    watched.transfers.stop_all().await;
+    assert_eq!((names(&first).await, watched.transfers.active()), (vec!["index.html".to_owned()], 0));
+    assert_eq!(server.files.read_all("/site/index.html").unwrap(), before);
+
+    // Without a connection the part may stay, until the next try removes it.
+    watched.seen.lock().unwrap().clear();
+    watched.transfers.retry(id, first.clone(), None);
+    begun(&watched).await;
+    connection.disconnect().await.unwrap();
+    watched.reach(TransferState::Failed).await;
+    let (_connection, second) = sftp(&server).await;
+    assert_eq!(server.files.read_all("/site/index.html").unwrap(), before);
+    watched.transfers.retry(id, second.clone(), None);
+    watched.reach(TransferState::Done).await;
+    assert_eq!(names(&second).await, ["index.html"]);
+    assert_eq!(second.stat("/site/index.html").await.unwrap().size, 100 << 20);
+}
+
+/// Answers with the given texts and remembers the questions.
+struct Answers(Mutex<Vec<&'static str>>, Mutex<Vec<String>>);
+
+impl LoginPrompts for Answers {
+    fn ask<'a>(
+        &'a self,
+        question: &'a LoginQuestion,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Option<Vec<Secret>>> + Send + 'a>> {
+        Box::pin(async {
+            self.1.lock().unwrap().extend(question.prompts.iter().map(|p| p.text.clone()));
+            let answer = self.0.lock().unwrap().pop()?;
+            Some(vec![Secret::new(answer)])
+        })
+    }
+}
+
+#[tokio::test]
+async fn servers_that_ask_questions_let_us_in() {
+    use butterfile_test_server::Login::{Password, PasswordThenCode, Questions, QuestionsWithCode};
+    let policy = || Arc::new(butterfile_core::MemoryHostKeys::new(|_| true));
+    for (login, answers, asked) in [
+        (Password, vec![], 0),
+        (Questions, vec![], 0),
+        (QuestionsWithCode, vec![CODE], 1),
+        (PasswordThenCode, vec![CODE], 1),
+    ] {
+        let server =
+            TestServer::start_with(Files::sample(), Options { login, ..Default::default() }).await.unwrap();
+        let prompts = Answers(Mutex::new(answers), Mutex::default());
+        let connection = Connection::connect_with(options(&server), policy(), &prompts).await.unwrap();
+        assert!(connection.open_sftp().await.unwrap().exists("/site").await.unwrap());
+        // The saved password is never asked for.
+        assert_eq!(*prompts.1.lock().unwrap(), vec!["Verification code: "; asked]);
+
+        let mut wrong = options(&server);
+        wrong.auth = Auth::Password(Secret::new("wrong"));
+        let prompts = Answers(Mutex::default(), Mutex::default());
+        match Connection::connect_with(wrong, policy(), &prompts).await {
+            Err(Error::AuthRejected(accepts)) => {
+                assert!(accepts.starts_with("; it accepts "), "{accepts}")
+            }
+            other => panic!("{:?}", other.err()),
+        }
+        assert!(prompts.1.lock().unwrap().is_empty());
+        if asked == 1 {
+            let wrong = Answers(Mutex::new(vec!["000000"]), Mutex::default());
+            let refused = Connection::connect_with(options(&server), policy(), &wrong).await;
+            assert!(matches!(refused, Err(Error::AuthRejected(_))));
+            let nobody = Connection::connect(options(&server), policy()).await;
+            assert!(matches!(nobody, Err(Error::LoginCancelled)));
+        }
+    }
+}
+
+/// Typing a code takes longer than the time after which a quiet connection is checked.
+#[tokio::test]
+#[ignore = "takes 40 seconds"]
+async fn the_user_may_take_time_to_answer() {
+    struct Slow;
+    impl LoginPrompts for Slow {
+        fn ask<'a>(
+            &'a self,
+            _: &'a LoginQuestion,
+        ) -> std::pin::Pin<Box<dyn Future<Output = Option<Vec<Secret>>> + Send + 'a>> {
+            Box::pin(async {
+                tokio::time::sleep(Duration::from_secs(40)).await;
+                Some(vec![Secret::new(CODE)])
+            })
+        }
+    }
+    let login = butterfile_test_server::Login::QuestionsWithCode;
+    let server = TestServer::start_with(Files::sample(), Options { login, ..Default::default() }).await.unwrap();
+    let policy = Arc::new(butterfile_core::MemoryHostKeys::new(|_| true));
+    let connection = Connection::connect_with(options(&server), policy, &Slow).await.unwrap();
+    assert!(connection.open_sftp().await.unwrap().exists("/site").await.unwrap());
 }

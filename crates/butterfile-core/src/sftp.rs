@@ -17,7 +17,7 @@ use russh_sftp::{
 };
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
-use crate::{Connection, Error, Result};
+use crate::{Connection, Error, Result, new_id};
 
 /// Number of READDIR requests sent back to back without waiting for replies. OpenSSH returns at
 /// most 100 items per reply, so waiting for each one would cost 500 round trips for 50,000 files.
@@ -190,7 +190,9 @@ impl Sftp {
             Err(Error::NotFound(_)) => return self.rename(from, to).await,
             Err(error) => return Err(error),
             Ok(EntryKind::Dir) => return Err(Error::AlreadyExists(to.into())),
-            Ok(_) if self.kind(from).await? == EntryKind::Dir => return Err(Error::AlreadyExists(to.into())),
+            Ok(_) if self.kind(from).await? == EntryKind::Dir => {
+                return Err(Error::AlreadyExists(to.into()));
+            }
             Ok(_) => {}
         }
         if self.posix_rename {
@@ -325,8 +327,7 @@ impl Sftp {
         stream::iter(dirs).map(list).buffered(FOLDERS_AT_ONCE)
     }
 
-    /// `progress` is called with the total number of bytes transferred so far; the first call, with
-    /// 0, means that the file now exists at the target.
+    /// Sends a file. `progress` is called with the total number of bytes transferred so far.
     pub async fn upload(
         &self,
         local: &Path,
@@ -334,23 +335,29 @@ impl Sftp {
         overwrite: bool,
         mut progress: impl FnMut(u64),
     ) -> Result<u64> {
-        let mut source = tokio::fs::File::open(local).await?;
-        let mode = if overwrite { OpenFlags::TRUNCATE } else { OpenFlags::EXCLUDE };
-        let mut target = match self
-            .transfer
-            .open_with_flags(remote, OpenFlags::WRITE | OpenFlags::CREATE | mode)
-            .await
-        {
-            Ok(file) => file,
-            // SFTP v3 has no "already exists" code; the server returns a generic failure.
-            Err(_) if !overwrite && self.exists(remote).await? => {
-                return Err(Error::AlreadyExists(remote.into()));
+        let on_step = |step| {
+            if let UploadStep::Sent(bytes) = step {
+                progress(bytes);
             }
-            Err(error) => return Err(Error::sftp(remote, error)),
         };
-        progress(0);
+        self.upload_through(local, remote, &remote_part(remote), overwrite, on_step).await
+    }
 
-        let copied = async {
+    /// Writes to `part`, a new file next to `remote`, and gives it the real name when it is complete.
+    /// Until then a file that is being overwritten stays as it was.
+    pub(crate) async fn upload_through(
+        &self,
+        local: &Path,
+        remote: &str,
+        part: &str,
+        overwrite: bool,
+        mut on_step: impl FnMut(UploadStep),
+    ) -> Result<u64> {
+        let mut source = tokio::fs::File::open(local).await?;
+        let (mut target, place) = self.open_target(remote, part, overwrite).await?;
+        on_step(UploadStep::Sent(0));
+
+        let sent = async {
             let mut buffer = vec![0; COPY_BUFFER];
             let mut total = 0;
             loop {
@@ -360,18 +367,113 @@ impl Sftp {
                 }
                 target.write_all(&buffer[..read]).await?;
                 total += read as u64;
-                progress(total);
+                on_step(UploadStep::Sent(total));
             }
-            target.close().await?;
+            // Asked while the file is being closed, which saves small files a round trip.
+            let new = matches!(place, Place::New);
+            let (closed, taken) =
+                tokio::join!(target.close(), async { if new { self.exists(remote).await } else { Ok(false) } });
+            closed?;
+            if taken? {
+                return Err(Error::AlreadyExists(remote.into()));
+            }
+            on_step(UploadStep::Finishing);
+            match &place {
+                Place::New => self
+                    .browse
+                    .rename(part, remote)
+                    .await
+                    .map(drop)
+                    .map_err(|error| match error {
+                        SftpError::Status(_) => Error::Unfinished(remote.into()),
+                        other => Error::sftp(remote, other),
+                    })?,
+                Place::Instead(real) => self.replace(part, real).await?,
+                Place::Direct => {}
+            }
             Ok(total)
         }
         .await;
 
-        if copied.is_err() && !overwrite {
-            // The partial file was created by this call; it must not look complete.
-            let _ = self.remove_file(remote).await;
+        if sent.is_err() && !matches!(place, Place::Direct) {
+            let _ = self.remove_file(part).await;
         }
-        copied
+        sent
+    }
+
+    async fn open_target(&self, remote: &str, part: &str, overwrite: bool) -> Result<(File, Place)> {
+        let failed = |error| Error::sftp(remote, error);
+        let old = if overwrite { self.real_file(remote).await? } else { None };
+        let Some((real, old)) = old else {
+            return Ok((self.create(part, OpenFlags::EXCLUDE).await.map_err(failed)?, Place::New));
+        };
+        // Some servers do not say where a link leads.
+        if old.file_type().is_symlink() {
+            return Ok((self.create(&real, OpenFlags::TRUNCATE).await.map_err(failed)?, Place::Direct));
+        }
+        // The new file takes the place of the old one only if it can be like it. Otherwise the
+        // content is written into the old file: a web server may lose access to a file that
+        // changes its owner.
+        match self.create(part, OpenFlags::EXCLUDE).await.map_err(failed) {
+            Ok(file) => {
+                if self.make_alike(part, &old).await {
+                    return Ok((file, Place::Instead(real)));
+                }
+                drop(file.close().await);
+                self.remove_file(part).await?;
+            }
+            // The account may change the file but not add one to the folder.
+            Err(Error::PermissionDenied(_)) => {}
+            Err(error) => return Err(error),
+        }
+        Ok((self.create(&real, OpenFlags::TRUNCATE).await.map_err(failed)?, Place::Direct))
+    }
+
+    async fn create(&self, path: &str, mode: OpenFlags) -> std::result::Result<File, SftpError> {
+        self.transfer.open_with_flags(path, OpenFlags::WRITE | OpenFlags::CREATE | mode).await
+    }
+
+    /// The file at `path`, or the one that a link there leads to; `None` if there is none.
+    async fn real_file(&self, path: &str) -> Result<Option<(String, FileAttributes)>> {
+        let mut real = path.to_owned();
+        let attrs = match self.browse.lstat(path).await.map_err(|e| Error::sftp(path, e)) {
+            Ok(found) if found.attrs.file_type().is_symlink() => {
+                real = self.canonicalize(path).await?;
+                self.browse.lstat(real.as_str()).await.map_err(|e| Error::sftp(path, e))?.attrs
+            }
+            Ok(found) => found.attrs,
+            Err(Error::NotFound(_)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        if attrs.file_type().is_dir() {
+            return Err(Error::AlreadyExists(path.into()));
+        }
+        Ok(Some((real, attrs)))
+    }
+
+    /// Gives the file at `path` the group and permissions of `old`. Returns `false` if that is not
+    /// possible, or if the owner differs, which only the administrator could change.
+    async fn make_alike(&self, path: &str, old: &FileAttributes) -> bool {
+        let Ok(new) = self.browse.stat(path).await else {
+            return false;
+        };
+        let new = new.attrs;
+        if old.uid != new.uid {
+            return false;
+        }
+        let mode = |attrs: &FileAttributes| attrs.permissions.map(|mode| mode & 0o7777);
+        let mut change = FileAttributes::empty();
+        if old.gid != new.gid {
+            (change.uid, change.gid) = (old.uid, old.gid);
+        }
+        // Changing the group can take permissions away, so they are set in both cases.
+        if mode(old) != mode(&new) || change.gid.is_some() {
+            change.permissions = mode(old);
+        }
+        if change.gid.is_none() && change.permissions.is_none() {
+            return true;
+        }
+        self.browse.setstat(path, change).await.is_ok()
     }
 
     /// `progress` is as in [`Sftp::upload`]. Writes to `*.butterfile-part` first and renames it to the real name when done.
@@ -425,6 +527,34 @@ pub(crate) fn part_path(local: &Path) -> PathBuf {
     let mut name = local.as_os_str().to_owned();
     name.push(".butterfile-part");
     name.into()
+}
+
+/// A new name next to `remote` for a file that is being sent. Two uploads never share one.
+pub(crate) fn remote_part(remote: &str) -> String {
+    let (folder, name) = remote.rsplit_once('/').map_or(("", remote), |(folder, name)| (folder, name));
+    // Names on a server may be at most 255 bytes long.
+    let mut end = name.len().min(220);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    let slash = if remote.contains('/') { "/" } else { "" };
+    format!("{folder}{slash}{}.{}.butterfile-part", &name[..end], &new_id()[8..])
+}
+
+pub(crate) enum UploadStep {
+    /// This many bytes were sent. The first one, with 0, means that the part exists.
+    Sent(u64),
+    /// Everything was sent; the file is about to get its real name.
+    Finishing,
+}
+
+/// What becomes of the part of an upload.
+enum Place {
+    New,
+    /// Replaces the file with this path.
+    Instead(String),
+    /// There is no part; the old file is written directly.
+    Direct,
 }
 
 pub struct RemoteFile {

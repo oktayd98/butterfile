@@ -17,7 +17,17 @@ pub enum Node {
 
 /// In-memory file tree. Clones point to the same tree.
 #[derive(Clone)]
-pub struct Files(Arc<Mutex<HashMap<String, BTreeMap<String, Node>>>>);
+pub struct Files(Arc<Mutex<HashMap<String, BTreeMap<String, Node>>>>, Arc<Mutex<HashMap<String, Meta>>>);
+
+/// Set only for files that differ from the default.
+#[derive(Clone, Copy)]
+struct Meta {
+    uid: u32,
+    gid: u32,
+    mode: u32,
+}
+
+const DEFAULT: Meta = Meta { uid: 1000, gid: 33, mode: 0o644 };
 
 /// Repeatable content that depends on the seed, starting at `offset`.
 pub fn generated(seed: u64, offset: u64, len: usize) -> Vec<u8> {
@@ -58,7 +68,7 @@ pub fn normalize(path: &str) -> String {
 
 impl Default for Files {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(HashMap::from([("/".to_owned(), BTreeMap::new())]))))
+        Self(Arc::new(Mutex::new(HashMap::from([("/".to_owned(), BTreeMap::new())]))), Arc::default())
     }
 }
 
@@ -97,6 +107,38 @@ impl Files {
 
     pub fn generated(&self, path: &str, size: u64, seed: u64) -> &Self {
         self.put(path, Node::Generated { size, seed })
+    }
+
+    /// Changes the owner and permissions of a file.
+    pub fn owned(&self, path: &str, uid: u32, mode: u32) -> &Self {
+        self.1.lock().unwrap().insert(path.into(), Meta { uid, mode, ..DEFAULT });
+        self
+    }
+
+    pub fn mode(&self, path: &str) -> u32 {
+        self.1.lock().unwrap().get(path).unwrap_or(&DEFAULT).mode
+    }
+
+    /// Like a server where the account is not the administrator: the owner cannot be changed.
+    pub(crate) fn change(&self, path: &str, attrs: &FileAttributes) -> Result<(), StatusCode> {
+        let mut all = self.1.lock().unwrap();
+        let mut meta = *all.get(path).unwrap_or(&DEFAULT);
+        if meta.uid != DEFAULT.uid || attrs.uid.is_some_and(|uid| uid != meta.uid) {
+            return Err(StatusCode::PermissionDenied);
+        }
+        meta.gid = attrs.gid.unwrap_or(meta.gid);
+        meta.mode = attrs.permissions.map_or(meta.mode, |mode| mode & 0o7777);
+        all.insert(path.into(), meta);
+        Ok(())
+    }
+
+    pub(crate) fn attributes(&self, path: &str, node: &Node) -> FileAttributes {
+        let mut attrs = node.attributes(path);
+        if let Some(meta) = self.1.lock().unwrap().get(path) {
+            (attrs.uid, attrs.gid) = (Some(meta.uid), Some(meta.gid));
+            attrs.permissions = attrs.permissions.map(|mode| mode & !0o7777 | meta.mode);
+        }
+        attrs
     }
 
     /// A folder with `count` items: one in every 50 is a folder, the rest are files.
@@ -151,6 +193,13 @@ impl Files {
         }
     }
 
+    pub(crate) fn resolve(&self, path: &str) -> String {
+        match self.get(path) {
+            Some(Node::Link(target)) => target,
+            _ => path.to_owned(),
+        }
+    }
+
     pub(crate) fn children(&self, path: &str) -> Option<Vec<(String, Node)>> {
         let path = match self.get(path) {
             Some(Node::Link(target)) => target,
@@ -188,6 +237,7 @@ impl Files {
             Some(_) => {
                 let (parent, name) = split(path);
                 self.0.lock().unwrap().get_mut(parent).and_then(|dir| dir.remove(name));
+                self.1.lock().unwrap().remove(path);
                 Ok(())
             }
         }
@@ -198,7 +248,9 @@ impl Files {
         let mut dirs = self.0.lock().unwrap();
         match dirs.get(path) {
             None => return Err(StatusCode::NoSuchFile),
-            Some(children) if !children.is_empty() || path == "/" => return Err(StatusCode::Failure),
+            Some(children) if !children.is_empty() || path == "/" => {
+                return Err(StatusCode::Failure);
+            }
             Some(_) => {}
         }
         dirs.remove(path);
@@ -234,6 +286,10 @@ impl Files {
         let (from_parent, from_name) = split(from);
         dirs.get_mut(from_parent).and_then(|dir| dir.remove(from_name));
         dirs.get_mut(to_parent).unwrap().insert(to_name.to_owned(), node);
+        let mut meta = self.1.lock().unwrap();
+        if let Some(moved) = meta.remove(from) {
+            meta.insert(to.to_owned(), moved);
+        }
         let prefix = format!("{from}/");
         let moved: Vec<String> =
             dirs.keys().filter(|key| *key == from || key.starts_with(&prefix)).cloned().collect();

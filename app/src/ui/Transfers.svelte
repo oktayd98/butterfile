@@ -35,6 +35,8 @@
       case "cancelled": return "Cancelled";
       case "done": {
         const down = t.direction === "download";
+        const skipped = t.skipped ? `${items(t.skipped, "file")} skipped` : "";
+        if (skipped) return t.filesTotal ? `${items(t.filesTotal, "file")} ${down ? "downloaded" : "uploaded"}, ${skipped}` : skipped;
         if (t.filesTotal > 1) return `${items(t.filesTotal, "file")} ${down ? "downloaded" : "uploaded"}`;
         return down ? "Downloaded" : "Uploaded";
       }
@@ -72,7 +74,7 @@
       <span class="acts">
         {#if t.state === "running"}<button class="h" onclick={() => api.steer(t.id, "pause")}>Pause</button>
         {:else if t.state === "paused"}<button class="h" onclick={() => api.steer(t.id, "resume")}>Resume</button>
-        {:else if t.state === "conflict"}<button class="h" onclick={() => store.retry(t)}>Overwrite</button>
+        {:else if t.state === "conflict"}<button class="h" onclick={() => (store.deciding = t.id)}>Choose…</button>
         {:else if t.state === "failed" || t.state === "cancelled"}<button class="h" onclick={() => store.retry(t)}>Try again</button>{/if}
         {#if t.state === "running" || t.state === "paused" || t.state === "waiting"}<button class="h" onclick={() => api.steer(t.id, "cancel")}>Cancel</button>
         {:else}<button class="h" onclick={() => store.forget(t.id)}>Remove</button>{/if}

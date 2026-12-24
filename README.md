@@ -17,19 +17,19 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 - **Open and edit:** double-click a file on the server to edit text with syntax colors, look at a picture, or play a video or sound, each in its own window.
 - **Drag and drop:** between your computer and the server, between folders on the server, and to and from Explorer or Finder.
 - **Terminal:** opens in the same window, on the same connection.
-- **Transfers:** a queue with progress, pause, cancel and retry. Nothing is overwritten without asking.
+- **Transfers:** a queue with progress, pause, cancel and retry. If files exist already, you see both dates and sizes and choose: overwrite, overwrite only older files, or skip. A file gets its real name on the server only when it is complete.
 - **Servers:** tabs for open connections, and colored groups so that you always see whether you are on production.
 - **Updates:** new versions are installed by themselves when you close the app. You can turn this off in the settings.
-- **Security:** log in with a password or an SSH key. Secrets are kept in Windows Credential Manager or the macOS Keychain, never in the settings file. A new server's key needs your approval, and the connection stops if the key changes later.
+- **Security:** log in with a password, an SSH key, or a one-time code that the server asks for. Secrets are kept in Windows Credential Manager or the macOS Keychain, never in the settings file. A new server's key needs your approval, and the connection stops if the key changes later.
 
 ## What is missing
 
-- It was tried with one real server only: OpenSSH 9.0 on the same Windows 11 computer, with Ed25519 and RSA keys. Servers on Linux, servers over the internet, password logins to a real server, and Windows 10 have not been tried. Slow connections were only simulated.
-- The macOS version was tried on one Mac and worked there. Installing an automatic update on macOS has not been tried yet.
+- It was tried with one real server only: OpenSSH 9.0 on the same Windows 11 computer, with Ed25519 and RSA keys. Servers on Linux, servers over the internet, password and one-time code logins to a real server, and Windows 10 have not been tried. Slow connections were only simulated.
+- The macOS version was tried on one Mac and worked there, including automatic updates and opening files.
 - Deleting on the server is final; there is no trash. The app asks first.
 - Moving never merges folders that have the same name.
 - In the panel with your computer's files you cannot create, rename or delete, and it is refreshed with F5 only.
-- Only text stored as UTF-8 can be edited, up to 20 MB. Which videos play depends on the system. Opening files this way has been tried on Windows only.
+- Only text stored as UTF-8 can be edited, up to 20 MB. Which videos play depends on the system.
 - FTP, S3 and folder synchronization are not part of the first version.
 
 ## Contributing
@@ -98,7 +98,7 @@ cargo tauri build --no-bundle --features demo-server
 node app/e2e/ui.mjs . target/shots
 ```
 
-`app/e2e/reconnect.mjs` also needs `cargo build --release -p butterfile-test-server`. To test against a real server, see the first lines of `crates/butterfile-core/tests/openssh.rs` and `app/e2e/openssh.mjs`.
+`app/e2e/reconnect.mjs` and `app/e2e/safety.mjs` also need `cargo build --release -p butterfile-test-server`. To test against a real server, see the first lines of `crates/butterfile-core/tests/openssh.rs` and `app/e2e/openssh.mjs`.
 
 ### Building and releasing
 

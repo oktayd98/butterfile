@@ -57,6 +57,8 @@ fn main() {
             commands::connect,
             commands::disconnect,
             commands::answer_host_key,
+            commands::answer_login,
+            commands::stop_and_close,
             commands::trust_changed_key,
             commands::list,
             commands::list_computer,

@@ -1,13 +1,16 @@
 use std::{
     collections::HashMap,
+    future::Future,
     path::PathBuf,
+    pin::Pin,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, Entry, EntryKind, Error, Group, HostKey, Login, Secret, Server, Settings,
-    StoredHostKeys, child_path, join_remote, list_local, local_roots, new_id, sort_key,
+    Auth, ConnectOptions, Connection, Entry, EntryKind, Error, Group, HostKey, Login, LoginPrompts,
+    LoginQuestion, OnConflict, Secret, Server, Settings, StoredHostKeys, child_path, join_remote, list_local,
+    local_roots, new_id, sort_key,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -199,6 +202,75 @@ async fn ask(handle: AppHandle, server: String, key: HostKey) -> bool {
     asked.is_ok() && rx.await.unwrap_or(false)
 }
 
+#[derive(Clone, Serialize)]
+struct Prompt {
+    text: String,
+    echo: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct LoginAsked {
+    question: u64,
+    server: String,
+    title: String,
+    instructions: String,
+    prompts: Vec<Prompt>,
+}
+
+/// Passes the server's questions during a login to the UI.
+struct Asker {
+    handle: AppHandle,
+    server: String,
+}
+
+/// Takes the question off the screen if nobody waits for the answer any longer.
+struct Asked<'a>(&'a AppHandle, u64);
+
+impl Drop for Asked<'_> {
+    fn drop(&mut self) {
+        self.0.state::<App>().login_questions.lock().unwrap().remove(&self.1);
+        let _ = self.0.emit_to("main", "login-question-closed", self.1);
+    }
+}
+
+impl LoginPrompts for Asker {
+    fn ask<'a>(
+        &'a self,
+        asked: &'a LoginQuestion,
+    ) -> Pin<Box<dyn Future<Output = Option<Vec<Secret>>> + Send + 'a>> {
+        Box::pin(async move {
+            let app = self.handle.state::<App>();
+            let question = app.next();
+            let (tx, rx) = oneshot::channel();
+            app.login_questions.lock().unwrap().insert(question, tx);
+            let _asked = Asked(&self.handle, question);
+            let prompts =
+                asked.prompts.iter().map(|p| Prompt { text: p.text.clone(), echo: p.echo }).collect();
+            let (title, instructions) = (asked.title.clone(), asked.instructions.clone());
+            let shown = LoginAsked { question, server: self.server.clone(), title, instructions, prompts };
+            self.handle.emit_to("main", "login-question", shown).ok()?;
+            rx.await.ok()
+        })
+    }
+}
+
+/// `answers`: one for each prompt, or `None` if the user gave up. They are used once and not saved.
+#[tauri::command]
+pub fn answer_login(app: State<'_, App>, question: u64, answers: Option<Vec<String>>) {
+    let waiting = app.login_questions.lock().unwrap().remove(&question);
+    if let (Some(waiting), Some(answers)) = (waiting, answers) {
+        let _ = waiting.send(answers.into_iter().map(Secret::new).collect());
+    }
+}
+
+/// Stops everything that is running, without leaving unfinished files, and closes the app.
+#[tauri::command]
+pub async fn stop_and_close(handle: AppHandle, app: State<'_, App>) -> Answer<()> {
+    app.transfers.stop_all().await;
+    crate::files::close_stopped(&handle);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn answer_host_key(app: State<'_, App>, question: u64, accept: bool) {
     if let Some(answer) = app.questions.lock().unwrap().remove(&question) {
@@ -246,7 +318,12 @@ pub async fn connect(handle: AppHandle, app: State<'_, App>, server: String) -> 
         let (handle, server) = (handle.clone(), server.clone());
         move |key| ask(handle.clone(), server.clone(), key)
     });
-    let connection = Connection::connect(options, Arc::new(policy)).await?;
+    let connection = Connection::connect_with(
+        options,
+        Arc::new(policy),
+        &Asker { handle: handle.clone(), server: server.clone() },
+    )
+    .await?;
     let sftp = connection.open_sftp().await?;
     let home = sftp.canonicalize(".").await?;
     let session = Arc::new(Session { connection, sftp, home: home.clone() });
@@ -409,7 +486,9 @@ pub async fn move_entries(
     let there: HashMap<_, _> =
         sftp.list(&to).await.unwrap_or_default().into_iter().map(|e| (e.name, e.kind)).collect();
     for name in names.iter().filter(|name| !overwrite.contains(name)) {
-        let Some(kind) = there.get(name) else { continue };
+        let Some(kind) = there.get(name) else {
+            continue;
+        };
         let folder = *kind == EntryKind::Dir || sftp.kind(&child_path(&from, name)?).await? == EntryKind::Dir;
         if folder { &mut moved.blocked } else { &mut moved.conflicts }.push(name.clone());
     }
@@ -525,10 +604,10 @@ pub fn steer_transfer(app: State<'_, App>, id: u64, action: Steer) {
 }
 
 #[tauri::command]
-pub async fn retry_transfer(app: State<'_, App>, id: u64, overwrite: bool) -> Answer<()> {
+pub async fn retry_transfer(app: State<'_, App>, id: u64, on_conflict: Option<OnConflict>) -> Answer<()> {
     if let Some(server) = app.transfers.server_of(id) {
         let sftp = app.session(&server)?.sftp.clone();
-        app.transfers.retry(id, sftp, overwrite);
+        app.transfers.retry(id, sftp, on_conflict);
     }
     Ok(())
 }

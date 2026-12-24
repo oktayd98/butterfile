@@ -4,8 +4,13 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("the server refused the login")]
-    AuthRejected,
+    /// Ends with the ways to log in that the server accepts.
+    #[error("the server refused the login{0}")]
+    AuthRejected(String),
+    #[error("the login was cancelled")]
+    LoginCancelled,
+    #[error("the server did not wait for the answer any longer")]
+    LoginTimeout,
     #[error("the server key was not approved")]
     HostKeyRejected,
     #[error("the server key has changed (expected {expected}, got {presented}); the connection was stopped")]
@@ -18,6 +23,8 @@ pub enum Error {
     NotAFile(String),
     #[error("the file is larger than {0} MB")]
     TooLarge(u64),
+    #[error("sent, but the server did not let it get its name: {0}")]
+    Unfinished(String),
     #[error("invalid name: {0}")]
     InvalidName(String),
     #[error("no permission: {0}")]

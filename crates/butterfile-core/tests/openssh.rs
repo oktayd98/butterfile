@@ -58,9 +58,9 @@ async fn keys_are_checked() {
     let Target { options, .. } = target();
     connect(options.clone()).await.unwrap().disconnect().await.unwrap();
     let stranger = ConnectOptions { user: "nobody-here".into(), ..options.clone() };
-    assert!(matches!(connect(stranger).await, Err(Error::AuthRejected)));
+    assert!(matches!(connect(stranger).await, Err(Error::AuthRejected(_))));
     let password = ConnectOptions { auth: Auth::Password(Secret::new("wrong")), ..options.clone() };
-    assert!(matches!(connect(password).await, Err(Error::AuthRejected)));
+    assert!(matches!(connect(password).await, Err(Error::AuthRejected(_))));
     let Auth::KeyFile { path, passphrase } = options.auth.clone() else { unreachable!() };
     let with = |path: PathBuf, passphrase| ConnectOptions { auth: Auth::KeyFile { path, passphrase }, ..options.clone() };
     if passphrase.is_some() {

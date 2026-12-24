@@ -1,12 +1,12 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
 };
 
-use butterfile_core::{Connection, Error, Sftp, Store, Transfers, Vault};
+use butterfile_core::{Connection, Error, Secret, Sftp, Store, Transfers, Vault};
 use serde::Serialize;
 use tokio::sync::oneshot;
 
@@ -27,6 +27,9 @@ pub struct App {
     pub sessions: Mutex<HashMap<String, Arc<Session>>>,
     pub terminals: Mutex<HashMap<u64, Arc<OpenTerminal>>>,
     pub questions: Mutex<HashMap<u64, oneshot::Sender<bool>>>,
+    pub login_questions: Mutex<HashMap<u64, oneshot::Sender<Vec<Secret>>>>,
+    /// Files being copied out by a drag.
+    pub drags: Mutex<HashSet<u64>>,
     /// Stops the running delete. The UI runs one at a time.
     pub removal: Mutex<Option<oneshot::Sender<()>>>,
     next: AtomicU64,
@@ -41,6 +44,8 @@ impl App {
             sessions: Mutex::default(),
             terminals: Mutex::default(),
             questions: Mutex::default(),
+            login_questions: Mutex::default(),
+            drags: Mutex::default(),
             removal: Mutex::default(),
             next: AtomicU64::new(1),
         }
@@ -48,6 +53,11 @@ impl App {
 
     pub fn next(&self) -> u64 {
         self.next.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// Uploads, downloads and drags that closing the app would cut off.
+    pub fn running(&self) -> usize {
+        self.transfers.active() + self.drags.lock().unwrap().len()
     }
 
     pub fn store(&self) -> Answer<&Arc<Store>> {
@@ -86,9 +96,10 @@ impl Failure {
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         let code = match &error {
-            Error::AuthRejected => "auth",
+            Error::AuthRejected(_) | Error::LoginTimeout => "auth",
             Error::Key(_) | Error::PassphraseNeeded | Error::WrongPassphrase => "key",
-            Error::HostKeyRejected => "rejected",
+            // The user said no; there is nothing to explain.
+            Error::HostKeyRejected | Error::LoginCancelled => "rejected",
             Error::HostKeyChanged { .. } => "hostKeyChanged",
             Error::AlreadyExists(_) => "exists",
             Error::InvalidName(_) => "name",

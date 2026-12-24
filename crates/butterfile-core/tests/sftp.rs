@@ -186,7 +186,7 @@ async fn wrong_password_is_rejected() {
     let mut wrong = options(&server);
     wrong.auth = Auth::Password(Secret::new("wrong"));
     let result = Connection::connect(wrong, Arc::new(MemoryHostKeys::new(|_| true))).await;
-    assert!(matches!(result, Err(Error::AuthRejected)));
+    assert!(matches!(result, Err(Error::AuthRejected(_))));
 }
 
 #[tokio::test]
@@ -337,5 +337,32 @@ async fn replaces_files_but_never_folders() {
         assert!(matches!(sftp.replace("/site/missing", "/to/index.html").await, Err(Error::NotFound(_))));
         assert_eq!(server.files.read_all("/to/index.html"), new);
         assert_eq!(sftp.list("/to").await.unwrap().len(), 3, "nothing is left aside");
+    }
+}
+
+#[tokio::test]
+async fn overwriting_keeps_permissions_owner_and_links() {
+    for no_posix_rename in [false, true] {
+        let files = Files::sample();
+        files.owned("/site/index.html", 1000, 0o600);
+        files.bytes("/site/other.txt", "a longer text of another user").owned("/site/other.txt", 33, 0o664);
+        files.link("/site/link.html", "/site/index.html");
+        let server =
+            TestServer::start_with(files, Options { no_posix_rename, ..Default::default() }).await.unwrap();
+        let (_connection, sftp) = connect(&server).await;
+        let dir = TempDir::new();
+        let local = dir.0.join("new.txt");
+        std::fs::write(&local, "new").unwrap();
+
+        for path in ["/site/link.html", "/site/other.txt"] {
+            sftp.upload(&local, path, true, |_| {}).await.unwrap();
+        }
+        assert_eq!(server.files.read_all("/site/index.html").unwrap(), b"new");
+        assert_eq!(server.files.mode("/site/index.html"), 0o600);
+        assert_eq!(sftp.kind("/site/link.html").await.unwrap(), EntryKind::Symlink);
+        assert_eq!(server.files.read_all("/site/other.txt").unwrap(), b"new");
+        assert_eq!(server.files.mode("/site/other.txt"), 0o664);
+        let names = sftp.list("/site").await.unwrap();
+        assert!(names.iter().all(|e| !e.name.contains("butterfile")), "{names:?}");
     }
 }

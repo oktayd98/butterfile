@@ -40,7 +40,7 @@ await drive(root, out, {}, async ({ c, shot, until, has, click, mouse, type, ent
   writeFileSync(dir + "/index.html", "new"); writeFileSync(dir + "/big ü.bin", Buffer.alloc(80 << 20));
   await invoke("upload", { server: "demo-1", paths: [dir + "/index.html", dir + "/big ü.bin"], to: "/site" });
   await click(".tabs button", "Transfers"); await has("already exists there"); await shot("5-conflict");
-  await click(".acts button", "Overwrite"); await has("2 files uploaded"); await has("big ü.bin"); ok(true, "upload and overwrite approval"); await shot("6-transfers");
+  await click(".acts button", "Choose"); await click("dialog button", "Overwrite"); await has("2 files uploaded"); await has("big ü.bin"); ok(true, "upload and overwrite approval"); await shot("6-transfers");
   rmSync(dir, { recursive: true });
   // UI during fast terminal output
   await click(".tabs button", "Terminal"); await click(".xterm-screen"); await type("seq 200000"); 

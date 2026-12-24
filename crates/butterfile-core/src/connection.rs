@@ -7,12 +7,15 @@ use std::{
 
 use russh::{
     Disconnect, client,
-    keys::{HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate},
+    keys::{HashAlg, PrivateKey, PublicKeyOrCertificate},
 };
 
 use tokio::{net::TcpStream, sync::watch};
 
-use crate::{Error, HostKey, HostKeyPolicy, Result, Sftp};
+use crate::{
+    Error, HostKey, HostKeyPolicy, Result, Sftp,
+    login::{LoginPrompts, NoPrompts, log_in},
+};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -84,7 +87,7 @@ impl client::Handler for ClientHandler {
     }
 }
 
-fn load_key(path: &Path, passphrase: Option<&Secret>) -> Result<PrivateKey> {
+pub(crate) fn load_key(path: &Path, passphrase: Option<&Secret>) -> Result<PrivateKey> {
     use russh::keys::{Error::KeyIsEncrypted, load_secret_key};
     match (load_secret_key(path, passphrase.map(Secret::expose)), passphrase) {
         (Err(KeyIsEncrypted), None) => Err(Error::PassphraseNeeded),
@@ -102,7 +105,17 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// Connects to a server that needs nothing but `options.auth`.
     pub async fn connect(options: ConnectOptions, policy: Arc<dyn HostKeyPolicy>) -> Result<Self> {
+        Self::connect_with(options, policy, &NoPrompts).await
+    }
+
+    /// `prompts` is asked when the server wants to know more, such as a one-time code.
+    pub async fn connect_with(
+        options: ConnectOptions,
+        policy: Arc<dyn HostKeyPolicy>,
+        prompts: &dyn LoginPrompts,
+    ) -> Result<Self> {
         let mut config = client::Config::default();
         config.nodelay = true;
         // The default of 2 MB limits download speed on high-latency links.
@@ -123,20 +136,7 @@ impl Connection {
         stream.set_nodelay(true)?;
         let mut handle = client::connect_stream(Arc::new(config), stream, handler).await?;
 
-        let result = match options.auth {
-            Auth::Password(password) => {
-                handle.authenticate_password(options.user, password.0).await?
-            }
-            Auth::KeyFile { path, passphrase } => {
-                let key = load_key(&path, passphrase.as_ref())?;
-                let hash = handle.best_supported_rsa_hash().await?.flatten();
-                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
-                handle.authenticate_publickey(options.user, key).await?
-            }
-        };
-        if !result.success() {
-            return Err(Error::AuthRejected);
-        }
+        log_in(&mut handle, &options.user, options.auth, prompts, alive.clone()).await?;
         Ok(Self { handle: Arc::new(handle), alive })
     }
 

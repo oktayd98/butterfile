@@ -6,10 +6,13 @@
   import { MAC, keys, mod } from "./lib/keys";
   import { DIR, store } from "./lib/state.svelte";
   import BottomPanel from "./ui/BottomPanel.svelte";
+  import CloseDialog from "./ui/CloseDialog.svelte";
+  import ConflictDialog from "./ui/ConflictDialog.svelte";
   import ComputerPane from "./ui/ComputerPane.svelte";
   import FileList from "./ui/FileList.svelte";
   import Icon from "./ui/Icon.svelte";
   import HostKeyDialog from "./ui/HostKeyDialog.svelte";
+  import LoginDialog from "./ui/LoginDialog.svelte";
   import Logo from "./ui/Logo.svelte";
   import NameDialog from "./ui/NameDialog.svelte";
   import NavBar from "./ui/NavBar.svelte";
@@ -42,6 +45,8 @@
     for (const i of tab.selected) if (tab.data.kinds[i] !== DIR) total += tab.data.sizes[i];
     return `${count(tab.selected.size)} selected${total ? `, ${size(total)}` : ""}`;
   });
+
+  const deciding = $derived(store.transfers.find((t) => t.id === store.deciding && t.state === "conflict"));
 
   function shortcut(event: KeyboardEvent) {
     if (document.querySelector("dialog[open]")) return;
@@ -140,6 +145,9 @@
 {#if store.removing}<RemoveDialog {...store.removing} />{/if}
 {#if store.questions[0]}{#key store.questions[0].question}<HostKeyDialog question={store.questions[0]} />{/key}
 {:else if store.changedKey}<HostKeyDialog />{/if}
+{#if store.logins[0]}{#key store.logins[0].question}<LoginDialog asked={store.logins[0]} />{/key}{/if}
+{#if deciding}<ConflictDialog transfer={deciding} />{/if}
+{#if store.closing !== null}<CloseDialog count={store.closing} />{/if}
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; }

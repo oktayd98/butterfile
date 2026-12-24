@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import {
   api, failure, DIR,
-  type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type Places, type Server, type Servers,
+  type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type LoginQuestion, type OnConflict, type Places, type Server, type Servers,
   type ServerForm, type Transfer, type UpdatePhase,
 } from "./api";
 import { colorOf } from "./colors";
@@ -193,6 +193,11 @@ class Store {
   /** Files open in windows of their own. */
   files = $state.raw<{ server: string; dirty: boolean }[]>([]);
   questions = $state.raw<HostKeyQuestion[]>([]);
+  logins = $state.raw<LoginQuestion[]>([]);
+  /** The transfer whose existing files the user is deciding about. */
+  deciding = $state<number | null>(null);
+  /** The question before closing the app: how many transfers are running. */
+  closing = $state<number | null>(null);
   changedKey = $state.raw<{ server: Server; expected: string; presented: string } | null>(null);
 
   servers = $derived(
@@ -215,6 +220,9 @@ class Store {
   async start() {
     await Promise.all([
       listen<HostKeyQuestion>("host-key", ({ payload }) => (this.questions = [...this.questions, payload])),
+      listen<LoginQuestion>("login-question", ({ payload }) => (this.logins = [...this.logins, payload])),
+      listen<number>("login-question-closed", ({ payload }) => (this.logins = this.logins.filter((q) => q.question !== payload))),
+      listen<number>("ask-close", ({ payload }) => (this.closing = payload)),
       listen<string>("disconnected", ({ payload }) => this.#lost(payload)),
       listen<Transfer>("transfer", ({ payload }) => this.#transferred(payload)),
       listen<{ server: string; dirty: boolean }[]>("files", ({ payload }) => {
@@ -581,9 +589,9 @@ class Store {
     }, "Could not download");
   }
 
-  async retry(transfer: Transfer) {
+  async retry(transfer: Transfer, onConflict: OnConflict | null = null) {
     try {
-      await api.retry(transfer.id, transfer.state === "conflict");
+      await api.retry(transfer.id, onConflict);
     } catch (error) {
       this.say(`Could not try again: ${failure(error).message}.`);
     }

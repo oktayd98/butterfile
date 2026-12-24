@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use butterfile_core::{Entry, EntryKind, join_remote};
 use serde::{Deserialize, Serialize};
-#[cfg(target_os = "macos")]
-use tauri::Manager;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::session::{Answer, App, Failure};
 
@@ -66,9 +64,11 @@ pub async fn start_drag(
         let last_read = std::sync::Mutex::new(None::<std::time::Instant>);
         let on_event = Arc::new(move |event: DragEvent| {
             let mut progress = DragProgress { id, server: server.clone(), ..Default::default() };
+            let drags = &events.state::<App>().drags;
             match event {
                 DragEvent::Described { .. } => return,
                 DragEvent::Read { remote, position, size } => {
+                    drags.lock().unwrap().insert(id);
                     // Reported at most ten times a second; the end of a file is always reported.
                     let mut last = last_read.lock().unwrap();
                     if position < size && last.is_some_and(|at| at.elapsed().as_millis() < 100) {
@@ -78,9 +78,13 @@ pub async fn start_drag(
                     (progress.remote, progress.done, progress.total) = (Some(remote), position, size);
                 }
                 DragEvent::Failed { remote, message } => {
+                    drags.lock().unwrap().remove(&id);
                     (progress.remote, progress.message) = (Some(remote), Some(message));
                 }
-                DragEvent::Finished { ok } => progress.finished = Some(ok),
+                DragEvent::Finished { ok } => {
+                    drags.lock().unwrap().remove(&id);
+                    progress.finished = Some(ok);
+                }
             }
             let _ = events.emit("drag-out", progress);
         });

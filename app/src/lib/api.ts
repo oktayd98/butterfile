@@ -31,11 +31,24 @@ export interface HostKeyQuestion {
   question: number; server: string; host: string; port: number; algorithm: string; fingerprint: string;
 }
 
+/** What a server wants to know during a login; the texts come from the server. */
+export interface LoginQuestion {
+  question: number; server: string; title: string; instructions: string; prompts: { text: string; echo: boolean }[];
+}
+
 export type TransferState = "waiting" | "running" | "paused" | "conflict" | "failed" | "cancelled" | "done";
 export interface Transfer {
   id: number; direction: "upload" | "download"; server: string; name: string; to: string; state: TransferState;
   done: number; total: number; filesDone: number; filesTotal: number; message: string | null;
+  /** Files left out because they exist at the target. */
+  skipped: number;
+  /** Filled only in the state "conflict", with at most 200 files. */
+  conflicts: Conflict[];
 }
+
+/** A file that exists at the target. Dates are Unix times in seconds. */
+export interface Conflict { name: string; size: number; modified: number | null; oldSize: number; oldModified: number | null }
+export type OnConflict = "overwrite" | "newer" | "skip";
 
 export interface DragProgress {
   id: number; server: string; remote: string | null; done: number; total: number;
@@ -107,7 +120,10 @@ export const api = {
     invoke<number>("download", { server, from, names, to }),
   steer: (id: number, action: "pause" | "resume" | "cancel" | "forget") =>
     invoke<void>("steer_transfer", { id, action }),
-  retry: (id: number, overwrite: boolean) => invoke<void>("retry_transfer", { id, overwrite }),
+  retry: (id: number, onConflict: OnConflict | null) => invoke<void>("retry_transfer", { id, onConflict }),
+  /** `answers`: null gives up the login. */
+  answerLogin: (question: number, answers: string[] | null) => invoke<void>("answer_login", { question, answers }),
+  stopAndClose: () => invoke<void>("stop_and_close"),
   /** Resolves to `false` if `path` is a link to a folder. */
   openFile: (server: string, path: string, link: boolean) => invoke<boolean>("open_file", { server, path, link }),
   startDrag: (server: string, from: string, items: Dragged[]) =>

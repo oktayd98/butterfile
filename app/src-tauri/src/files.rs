@@ -65,8 +65,10 @@ struct Stream {
 pub struct Files {
     /// Keyed by window label.
     open: Mutex<HashMap<String, Arc<OpenFile>>>,
-    /// The main window closes once every file window has closed.
+    /// The main window closes once no file has unsaved changes.
     quitting: AtomicBool,
+    /// The user has agreed to stop what is running, even if a server no longer answers.
+    stopping: AtomicBool,
 }
 
 impl Files {
@@ -255,8 +257,12 @@ pub async fn write_file(
     if let (Some(before), false) = (before, request.headers().contains_key("overwrite")) {
         match sftp.stat(&file.path).await {
             Ok(now) if stamp(&now) == before => {}
-            Ok(_) => return Err(Failure::new("changed", "the file has changed on the server")),
-            Err(Error::NotFound(_)) => return Err(Failure::new("changed", "the file is no longer on the server")),
+            Ok(_) => {
+                return Err(Failure::new("changed", "the file has changed on the server"));
+            }
+            Err(Error::NotFound(_)) => {
+                return Err(Failure::new("changed", "the file is no longer on the server"));
+            }
             Err(error) => return Err(error.into()),
         }
     }
@@ -286,25 +292,39 @@ pub fn close_file(window: WebviewWindow) {
 #[tauri::command]
 pub fn keep_file(files: State<'_, Files>) {
     files.quitting.store(false, Ordering::Relaxed);
+    files.stopping.store(false, Ordering::Relaxed);
 }
 
-/// Unsaved changes are never lost by closing a window: its page asks first.
+/// Unsaved changes are never lost by closing a window, and running transfers are never cut off: the
+/// page asks first.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     let app = window.app_handle();
     let files = app.state::<Files>();
     let dirty = |file: &OpenFile| file.dirty.load(Ordering::Relaxed);
     match event {
         WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
-            let open: Vec<_> = files.open.lock().unwrap().iter().map(|(l, f)| (l.clone(), dirty(f))).collect();
-            files.quitting.store(open.iter().any(|(_, dirty)| *dirty), Ordering::Relaxed);
+            let open: Vec<_> =
+                files.open.lock().unwrap().iter().map(|(l, f)| (l.clone(), dirty(f))).collect();
+            let unsaved = open.iter().any(|(_, dirty)| *dirty);
+            files.quitting.store(unsaved, Ordering::Relaxed);
+            if unsaved {
+                api.prevent_close();
+            } else if app.state::<App>().running() > 0 && !files.stopping.load(Ordering::Relaxed) {
+                api.prevent_close();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+                let _ = app.emit_to("main", "ask-close", app.state::<App>().running());
+                return;
+            }
             for (label, dirty) in open {
-                let Some(window) = app.get_webview_window(&label) else { continue };
+                let Some(window) = app.get_webview_window(&label) else {
+                    continue;
+                };
                 if dirty {
-                    api.prevent_close();
                     let _ = window.unminimize();
                     let _ = window.set_focus();
                     let _ = app.emit_to(&label, "ask-close", ());
-                } else {
+                } else if !unsaved {
                     let _ = window.destroy();
                 }
             }
@@ -316,20 +336,26 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             }
         }
         WindowEvent::Destroyed => {
-            let left = {
+            let unsaved = {
                 let mut open = files.open.lock().unwrap();
                 if open.remove(window.label()).is_none() {
                     return;
                 }
-                open.len()
+                open.values().any(|file| dirty(file))
             };
             announce(app);
-            if left == 0 && files.quitting.swap(false, Ordering::Relaxed) {
+            if !unsaved && files.quitting.swap(false, Ordering::Relaxed) {
                 close_main(app);
             }
         }
         _ => {}
     }
+}
+
+/// Closes the app without asking about running transfers again.
+pub fn close_stopped(app: &AppHandle) {
+    app.state::<Files>().stopping.store(true, Ordering::Relaxed);
+    close_main(app);
 }
 
 pub fn close_main(app: &AppHandle) {

@@ -53,7 +53,7 @@ await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, h
   writeFileSync(dir + "/index.html", "mine");
   await menu(S, "index.html"); await has("Download"); await shot("18-menu"); await click(".menu button", "Download"); await has("already exists there");
   ok(readFileSync(dir + "/index.html", "utf8") === "mine", "existing file kept until confirmed");
-  await click(".acts button", "Overwrite"); await until(`!document.body.innerText.includes("already exists there")`, "overwritten"); await wait(200);
+  await click(".acts button", "Choose"); await click("dialog button", "Overwrite"); await until(`!document.body.innerText.includes("already exists there")`, "overwritten"); await wait(200);
   ok(readFileSync(dir + "/index.html", "utf8").includes("Butterfile"), "overwritten after confirming");
   await click(".bar button", "My computer"); await until(`!document.querySelector(".local")`, "panel closed");
   await menu(S, "backup-5mb.bin"); await has("Downloads"); await click(".menu button", "Download");

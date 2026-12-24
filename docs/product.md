@@ -55,7 +55,10 @@ The app is in English only.
 ## Behavior rules
 
 - Dragging within the server moves the file; dragging between the computer and the server copies it.
-- If the target has a file with the same name, the user is asked before it is overwritten.
+- If the target has files with the same names, nothing is sent until the user decides: overwrite, overwrite only files that are older, or skip them. Both dates and sizes are shown.
+- An upload has a temporary name (`<name>.<8 characters>.butterfile-part`) until it is complete, so a stopped upload never leaves an unfinished file under the real name, and a file that is being overwritten stays intact. If the new file cannot get the owner of the old one, or the folder does not allow new files, the old file is written directly.
+- Closing the app while transfers run asks first. If the user agrees, they are stopped and unfinished files are removed.
+- If the server asks for the password as a question, the saved password is sent once by itself. Any other question, such as a one-time code, is shown to the user; the answer is not saved. If the login fails, the message says what the server accepts.
 - When the connection is lost, the tab does not close; the state is shown and reconnecting is offered.
 - For accounts that cannot open a terminal (SFTP access only), the panel says why.
 - Updates install automatically when the app closes, on both platforms, unless the user turns this off in the settings. "Restart to update" in the status bar installs at once. A running transfer is never cut off without asking.
@@ -77,7 +80,7 @@ The app is in English only.
 
 ## Open points (December 23, 2026)
 
-- Tauri 2 is approved. The macOS version was tried on a real Mac on December 24, 2026 and worked. Installing an update there has not been tried.
+- Tauri 2 is approved. The macOS version was tried on a real Mac on December 24, 2026 and worked, including an automatic update, quitting with unsaved changes, and video.
 - Work started with Svelte; the user has not explicitly approved it.
 - A paused job keeps its place among the two jobs that run at the same time.
 - The trademark and the domain name have not been registered.

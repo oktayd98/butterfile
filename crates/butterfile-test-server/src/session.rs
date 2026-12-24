@@ -1,7 +1,7 @@
 use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 
 use russh::{
-    Channel, ChannelId,
+    Channel, ChannelId, MethodKind, MethodSet,
     server::{self, Auth, Msg, Session},
 };
 use russh_sftp::protocol::{
@@ -10,7 +10,7 @@ use russh_sftp::protocol::{
 };
 
 use crate::{
-    Files, USER,
+    CODE, Files, Login, USER,
     files::{Node, normalize},
 };
 
@@ -23,6 +23,7 @@ pub struct Server {
     pub files: Files,
     pub password: Arc<str>,
     pub posix_rename: bool,
+    pub login: Login,
 }
 
 impl server::Server for Server {
@@ -33,6 +34,8 @@ impl server::Server for Server {
             files: self.files.clone(),
             password: self.password.clone(),
             posix_rename: self.posix_rename,
+            login: self.login,
+            asked: 0,
             channels: HashMap::new(),
             shells: HashMap::new(),
         }
@@ -43,9 +46,17 @@ pub struct SshSession {
     files: Files,
     password: Arc<str>,
     posix_rename: bool,
+    login: Login,
+    /// Questions asked so far.
+    asked: usize,
     channels: HashMap<ChannelId, Channel<Msg>>,
     /// Open shells and their lines that have not been submitted with Enter yet.
     shells: HashMap<ChannelId, Vec<u8>>,
+}
+
+/// Like OpenSSH, names the methods again. The library would leave out the one that failed.
+fn refuse(login: Login) -> Auth {
+    Auth::Reject { proceed_with_methods: Some(login.methods()), partial_success: false }
 }
 
 const PROMPT: &str = "\x1b[32mdemo@server\x1b[0m:~$ ";
@@ -67,7 +78,48 @@ impl server::Handler for SshSession {
     type Error = russh::Error;
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        Ok(if user == USER && password == &*self.password { Auth::Accept } else { Auth::reject() })
+        let right = user == USER && password == &*self.password;
+        Ok(match self.login {
+            Login::Password if right => Auth::Accept,
+            Login::PasswordThenCode if right => Auth::Reject {
+                proceed_with_methods: Some(MethodSet::from(&[MethodKind::KeyboardInteractive][..])),
+                partial_success: true,
+            },
+            _ => refuse(self.login),
+        })
+    }
+
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        user: &str,
+        _: &str,
+        response: Option<server::Response<'a>>,
+    ) -> Result<Auth, Self::Error> {
+        let questions: &[(&'static str, &str)] = match self.login {
+            Login::Password => return Ok(refuse(self.login)),
+            Login::Questions => &[("Password: ", &self.password)],
+            Login::QuestionsWithCode => &[("Password: ", &self.password), ("Verification code: ", CODE)],
+            Login::PasswordThenCode => &[("Verification code: ", CODE)],
+        };
+        if let Some(mut response) = response {
+            let given = response.next().unwrap_or_default();
+            let wanted = self.asked.checked_sub(1).and_then(|at| questions.get(at));
+            if user != USER || wanted.is_none_or(|(_, right)| given != right.as_bytes()) {
+                self.asked = 0;
+                return Ok(refuse(self.login));
+            }
+        } else {
+            self.asked = 0;
+        }
+        let Some((text, _)) = questions.get(self.asked) else {
+            return Ok(Auth::Accept);
+        };
+        self.asked += 1;
+        Ok(Auth::Partial {
+            name: "".into(),
+            instructions: "".into(),
+            prompts: vec![((*text).into(), false)].into(),
+        })
     }
 
     async fn channel_open_session(
@@ -103,7 +155,9 @@ impl server::Handler for SshSession {
     }
 
     async fn data(&mut self, id: ChannelId, data: &[u8], session: &mut Session) -> Result<(), Self::Error> {
-        let Some(line) = self.shells.get_mut(&id) else { return Ok(()) };
+        let Some(line) = self.shells.get_mut(&id) else {
+            return Ok(());
+        };
         let mut out = Vec::new();
         let mut exit = false;
         for &byte in data {
@@ -182,7 +236,7 @@ impl SftpSession {
 
     fn attributes(&self, path: &SftpString) -> Result<FileAttributes, StatusCode> {
         let path = normalize(&path.to_string_lossy());
-        self.files.target(&path).map(|node| node.attributes(&path)).ok_or(StatusCode::NoSuchFile)
+        self.files.target(&path).map(|node| self.files.attributes(&path, &node)).ok_or(StatusCode::NoSuchFile)
     }
 
     fn file(&self, handle: &SftpHandle) -> Result<&Node, StatusCode> {
@@ -275,7 +329,9 @@ impl russh_sftp::server::Handler for SftpSession {
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, StatusCode> {
-        let Node::Bytes(bytes) = self.file(&handle)? else { return Err(StatusCode::PermissionDenied) };
+        let Node::Bytes(bytes) = self.file(&handle)? else {
+            return Err(StatusCode::PermissionDenied);
+        };
         let mut bytes = bytes.lock().unwrap();
         let start = offset as usize;
         let end = start + data.len();
@@ -293,7 +349,16 @@ impl russh_sftp::server::Handler for SftpSession {
     async fn lstat(&mut self, id: u32, path: SftpString) -> Result<Attrs, StatusCode> {
         let path = normalize(&path.to_string_lossy());
         let node = self.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
-        Ok(Attrs { id, attrs: node.attributes(&path) })
+        Ok(Attrs { id, attrs: self.files.attributes(&path, &node) })
+    }
+
+    async fn setstat(
+        &mut self,
+        id: u32,
+        path: SftpString,
+        attrs: FileAttributes,
+    ) -> Result<Status, StatusCode> {
+        self.files.change(&normalize(&path.to_string_lossy()), &attrs).map(|_| ok(id))
     }
 
     async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, StatusCode> {
@@ -338,7 +403,7 @@ impl russh_sftp::server::Handler for SftpSession {
     }
 
     async fn realpath(&mut self, id: u32, path: SftpString) -> Result<Name, StatusCode> {
-        Ok(Name { id, files: vec![File::dummy(normalize(&path.to_string_lossy()))] })
+        Ok(Name { id, files: vec![File::dummy(self.files.resolve(&normalize(&path.to_string_lossy())))] })
     }
 
     async fn rename(

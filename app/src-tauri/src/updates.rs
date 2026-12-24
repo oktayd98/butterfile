@@ -74,7 +74,9 @@ pub fn start(app: &AppHandle) {
 
 async fn fetch(app: &AppHandle) {
     let updates = app.state::<Updates>();
-    let Ok(_busy) = updates.busy.try_lock() else { return };
+    let Ok(_busy) = updates.busy.try_lock() else {
+        return;
+    };
     let waiting = updates.ready.lock().unwrap().as_ref().map(|(update, _)| update.version.clone());
     if waiting.is_none() {
         show(app, Phase::Checking);
@@ -95,7 +97,9 @@ async fn download(app: &AppHandle, waiting: Option<&str>) -> tauri_plugin_update
         .updater_builder()
         .configure_client(|client| client.connect_timeout(NETWORK_TIMEOUT).read_timeout(NETWORK_TIMEOUT))
         .build()?;
-    let Some(update) = updater.check().await? else { return Ok(()) };
+    let Some(update) = updater.check().await? else {
+        return Ok(());
+    };
     if waiting == Some(update.version.as_str()) {
         return Ok(());
     }
@@ -151,6 +155,8 @@ pub async fn check_for_updates(handle: AppHandle) {
 /// Installs the downloaded update now and opens the app again.
 #[tauri::command]
 pub async fn restart_to_update(handle: AppHandle, updates: State<'_, Updates>) -> Answer<()> {
+    // The user has agreed to stop what is running.
+    handle.state::<App>().transfers.stop_all().await;
     // Kept until it worked, so that it can be tried again.
     let ready = updates.ready.lock().unwrap().clone();
     let (update, bytes) = ready.ok_or_else(|| Failure::new("failed", "no update is ready"))?;
