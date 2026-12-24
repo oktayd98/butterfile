@@ -55,6 +55,8 @@ pub struct Settings {
     /// Servers that are in no group.
     pub servers: Vec<Server>,
     pub known_hosts: Vec<KnownHost>,
+    /// The user does not want new versions to be installed automatically.
+    pub updates_off: bool,
 }
 
 impl Settings {

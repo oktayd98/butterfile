@@ -18,6 +18,7 @@ Butterfile is at an early stage. It works on Windows. The macOS version shares t
 - **Terminal:** opens in the same window, on the same connection.
 - **Transfers:** a queue with progress, pause, cancel and retry. Nothing is overwritten without asking.
 - **Servers:** tabs for open connections, and colored groups so that you always see whether you are on production.
+- **Updates:** new versions are installed by themselves when you close the app. You can turn this off in the settings.
 - **Security:** log in with a password or an SSH key. Secrets are kept in Windows Credential Manager or the macOS Keychain, never in the settings file. A new server's key needs your approval, and the connection stops if the key changes later.
 
 ## What is missing
@@ -100,11 +101,15 @@ node app/e2e/ui.mjs . target/shots
 
 `cargo tauri build --bundles nsis` makes the Windows installer in `target/release/bundle/nsis`. The first run downloads the NSIS packaging tool into `target/.tauri`. On a Mac, `cargo tauri build --bundles dmg` makes the disk image; add `--target universal-apple-darwin` for both processor types.
 
-To publish a release, a maintainer sets the version in `app/src-tauri/tauri.conf.json`, writes `docs/releases/v<version>.md`, and pushes the tag `v<version>`. GitHub then builds both versions and publishes them together. A version such as `0.3.0-beta.1` becomes a trial release, which the download links do not lead to.
+To publish a release, a maintainer sets the version in `app/src-tauri/tauri.conf.json`, writes `docs/releases/v<version>.md`, and pushes the tag `v<version>`. GitHub then builds and signs both versions and publishes them together. Installed copies find the new version within six hours of use, download it, and install it when they are closed. A version such as `0.3.0-beta.1` becomes a trial release, which the download links do not lead to.
+
+Installed copies accept an update only if it is signed with the project's private key. The key is in the repository secret `TAURI_SIGNING_PRIVATE_KEY`, and never in the repository itself; its public half is `plugins.updater.pubkey` in `app/src-tauri/tauri.conf.json`. **If the private key is lost, installed copies can no longer be updated**, and everyone has to download the next version by hand. GitHub does not show a secret again, so the maintainer keeps a second copy in a password manager. A new pair is made with `npx @tauri-apps/cli signer generate`.
 
 ## Where your data is
 
 Saved servers and approved server keys are in `%APPDATA%\app.butterfile\settings.json` on Windows and in `~/Library/Application Support/app.butterfile/settings.json` on macOS. Passwords are in Windows Credential Manager or the macOS Keychain.
+
+While automatic updates are on, Butterfile asks GitHub for the latest version when it starts and every six hours. It sends no other data.
 
 ## License
 

@@ -44,6 +44,11 @@ export interface DragProgress {
 
 export interface Dragged { name: string; is_dir: boolean; size: number; modified: number }
 
+export type UpdatePhase =
+  | { kind: "unknown" } | { kind: "checking" } | { kind: "upToDate" }
+  | { kind: "downloading"; version: string; done: number; total: number | null }
+  | { kind: "ready"; version: string } | { kind: "failed"; message: string };
+
 export const DIR = 0;
 
 export function failure(error: unknown): Failure {
@@ -103,4 +108,8 @@ export const api = {
     invoke<void>("resize_terminal", { id, columns, rows }),
   ackTerminal: (id: number, bytes: number) => invoke<void>("ack_terminal", { id, bytes }),
   closeTerminal: (id: number) => invoke<void>("close_terminal", { id }),
+  updateState: () => invoke<{ version: string; automatic: boolean; phase: UpdatePhase }>("update_state"),
+  setAutomaticUpdates: (on: boolean) => invoke<void>("set_automatic_updates", { on }),
+  checkForUpdates: () => invoke<void>("check_for_updates"),
+  restartToUpdate: () => invoke<void>("restart_to_update"),
 };

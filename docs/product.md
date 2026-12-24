@@ -58,6 +58,7 @@ The app is in English only.
 - If the target has a file with the same name, the user is asked before it is overwritten.
 - When the connection is lost, the tab does not close; the state is shown and reconnecting is offered.
 - For accounts that cannot open a terminal (SFTP access only), the panel says why.
+- Updates install automatically when the app closes, on both platforms, unless the user turns this off in the settings. "Restart to update" in the status bar installs at once. A running transfer is never cut off without asking.
 
 ## Not in the first version
 

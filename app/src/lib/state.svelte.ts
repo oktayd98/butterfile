@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   api, failure, DIR,
   type DragProgress, type Failure, type Group, type HostKeyQuestion, type Listing, type Places, type Server, type Servers,
-  type ServerForm, type Transfer,
+  type ServerForm, type Transfer, type UpdatePhase,
 } from "./api";
 import { colorOf } from "./colors";
 import { count, items, join, last, parent, time } from "./format";
@@ -187,6 +187,9 @@ class Store {
   replacing = $state.raw<{ server: string; from: string; names: string[]; to: string; conflicts: string[] } | null>(null);
   /** The open "delete" dialog. The names are fixed when it opens. */
   removing = $state.raw<{ tab: Tab; path: string; names: string[]; folders: number; links: number } | null>(null);
+  /** Whether the settings dialog is open. */
+  settings = $state(false);
+  update = $state.raw<UpdatePhase>({ kind: "unknown" });
   questions = $state.raw<HostKeyQuestion[]>([]);
   changedKey = $state.raw<{ server: Server; expected: string; presented: string } | null>(null);
 
@@ -212,6 +215,7 @@ class Store {
       listen<HostKeyQuestion>("host-key", ({ payload }) => (this.questions = [...this.questions, payload])),
       listen<string>("disconnected", ({ payload }) => this.#lost(payload)),
       listen<Transfer>("transfer", ({ payload }) => this.#transferred(payload)),
+      listen<UpdatePhase>("update", ({ payload }) => (this.update = payload)),
       listen<DragProgress>("drag-out", ({ payload }) => this.#dragged(payload)),
     ]);
     try {
@@ -228,6 +232,20 @@ class Store {
     clearTimeout(this.#toastTimer);
     this.toast = { text, actions };
     this.#toastTimer = window.setTimeout(() => (this.toast = null), ms);
+  }
+
+  /** Restarting cuts off running transfers, so those need a second click. */
+  async restartToUpdate(sure = false) {
+    if (this.active && !sure) {
+      return this.say(`${items(this.active, "transfer")} still running. Restarting stops ${this.active === 1 ? "it" : "them"}.`, [
+        { label: "Restart anyway", run: () => void this.restartToUpdate(true) },
+      ]);
+    }
+    try {
+      await api.restartToUpdate();
+    } catch (error) {
+      this.say(`Could not install the update: ${failure(error).message}`);
+    }
   }
 
   // --- Connection ---

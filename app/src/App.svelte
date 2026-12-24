@@ -3,11 +3,12 @@
   import { onMount } from "svelte";
   import { drag } from "./lib/drag.svelte";
   import { count, items, size } from "./lib/format";
-  import { MAC, mod } from "./lib/keys";
+  import { MAC, keys, mod } from "./lib/keys";
   import { DIR, store } from "./lib/state.svelte";
   import BottomPanel from "./ui/BottomPanel.svelte";
   import ComputerPane from "./ui/ComputerPane.svelte";
   import FileList from "./ui/FileList.svelte";
+  import Icon from "./ui/Icon.svelte";
   import HostKeyDialog from "./ui/HostKeyDialog.svelte";
   import Logo from "./ui/Logo.svelte";
   import NameDialog from "./ui/NameDialog.svelte";
@@ -15,6 +16,7 @@
   import RemoveDialog from "./ui/RemoveDialog.svelte";
   import ReplaceDialog from "./ui/ReplaceDialog.svelte";
   import ServerDialog from "./ui/ServerDialog.svelte";
+  import SettingsDialog from "./ui/SettingsDialog.svelte";
   import Sidebar from "./ui/Sidebar.svelte";
   import TitleBar from "./ui/TitleBar.svelte";
   import Warning from "./ui/Warning.svelte";
@@ -51,6 +53,7 @@
     } else if (mod(event) && key === "j" && tab) store.panel = !store.panel;
     else if (mod(event) && key === "b" && tab && (!inTerminal || MAC)) store.toggleComputer();
     // The shell needs Ctrl and Alt, but never Command.
+    else if (mod(event) && key === ",") store.settings = true;
     else if (inTerminal && !event.metaKey) return;
     else if (mod(event) && event.shiftKey && key === "n" && tab) store.askFolder(tab);
     else if (mod(event) && key === "t" && tab) void store.newTab(tab.server);
@@ -121,14 +124,17 @@
     </main>
   </div>
   <footer>
+    <button class="settings" onclick={() => (store.settings = true)} aria-label="Settings" title={keys("Settings (Ctrl+,)")}><Icon name="settings" /></button>
     {#if tab}<span>{items(tab.rows.length)}</span>{/if}<span>{picked}</span>
-    <button onclick={() => { store.view = "transfers"; store.panel = true; }}>{store.active ? `${items(store.active, "transfer")} running` : "No transfers running"}</button>
+    {#if store.update.kind === "ready"}<button class="update" onclick={() => store.restartToUpdate()} title="Version {store.update.version} is ready">Restart to update</button>{/if}
+    <button class="transfers" onclick={() => { store.view = "transfers"; store.panel = true; }}>{store.active ? `${items(store.active, "transfer")} running` : "No transfers running"}</button>
     {#if tab}<span>{store.online ? "SFTP" : "Not connected"}</span>{/if}
   </footer>
 </div>
 
 {#if drag.ghost}<div class="ghost" style:transform="translate({drag.ghost.x}px, {drag.ghost.y}px)">{drag.ghost.text}</div>{/if}
 {#if store.dialog}<ServerDialog server={store.dialog.server} />{/if}
+{#if store.settings}<SettingsDialog />{/if}
 {#if store.naming}<NameDialog {...store.naming} />{/if}
 {#if store.replacing}<ReplaceDialog {...store.replacing} />{/if}
 {#if store.removing}<RemoveDialog {...store.removing} />{/if}
@@ -159,5 +165,10 @@
     background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   }
   footer { display: flex; align-items: center; gap: 18px; height: 28px; flex: none; padding: 0 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--soft); }
-  footer button { margin-left: auto; height: 28px; }
+  footer button { height: 28px; }
+  footer .settings { width: 28px; margin: 0 -8px 0 -8px; display: grid; place-items: center; border-radius: 5px; }
+  footer .settings:hover, footer .update:hover { color: var(--ink); }
+  footer .update { margin-left: auto; font-weight: 600; }
+  footer .transfers { margin-left: auto; }
+  footer .update + .transfers { margin-left: 0; }
 </style>

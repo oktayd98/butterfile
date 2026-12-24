@@ -6,6 +6,7 @@ mod demo;
 mod drag;
 mod session;
 mod terminal;
+mod updates;
 
 use butterfile_core::{Transfers, Vault};
 use session::App;
@@ -13,6 +14,7 @@ use tauri::{Emitter, Manager};
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
             let transfers = Transfers::new(move |transfer| {
@@ -32,6 +34,8 @@ fn main() {
                 Vault::System,
             );
             app.manage(App::new(store, vault, transfers));
+            app.manage(updates::Updates::default());
+            updates::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -63,7 +67,16 @@ fn main() {
             terminal::resize_terminal,
             terminal::ack_terminal,
             terminal::close_terminal,
+            updates::update_state,
+            updates::set_automatic_updates,
+            updates::check_for_updates,
+            updates::restart_to_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("could not start the app");
+        .build(tauri::generate_context!())
+        .expect("could not start the app")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                updates::install_on_exit(app);
+            }
+        });
 }
