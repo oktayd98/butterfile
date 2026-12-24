@@ -1,0 +1,33 @@
+# Temporary: checks the second download on Linux. Uses no Mac and publishes nothing.
+name: Second download trial
+on:
+  push:
+    branches: [claude/project-thread-9n5uxx]
+permissions:
+  contents: read
+jobs:
+  saved-later:
+    runs-on: ubuntu-latest
+    steps: &steps
+      - id: compiled
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: data, key: "trial-${{ github.run_id }}" }
+      # Stands in for the download that stopped: the entry exists only for the second try.
+      - if: github.job == 'saved-later'
+        run: mkdir data && date > data/file
+      - if: github.job == 'saved-later'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: data, key: "trial-${{ github.run_id }}" }
+      - id: compiled-again
+        if: steps.compiled.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: data, key: "${{ steps.compiled.outputs.cache-primary-key }}" }
+      - if: >-
+          github.ref_type == 'branch' && steps.compiled.outputs.cache-hit != 'true' &&
+          steps.compiled-again.outputs.cache-hit != 'true'
+        run: echo "WOULD SAVE"
+      - run: echo "RESULT ${{ github.job }} first=${{ steps.compiled.outputs.cache-hit }} again=${{ steps.compiled-again.outputs.cache-hit }} outcome=${{ steps.compiled-again.outcome }}"
+  saved-before:
+    needs: saved-later
+    runs-on: ubuntu-latest
+    steps: *steps
