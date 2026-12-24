@@ -3,7 +3,7 @@
   import { DIR } from "../lib/api";
   import { drag } from "../lib/drag.svelte";
   import { date, last, permissions, size } from "../lib/format";
-  import { MAC, mod, secondary } from "../lib/keys";
+  import { MAC, keys, mod, secondary } from "../lib/keys";
   import { store, type Pane, type Tab } from "../lib/state.svelte";
   import type { SortKey } from "../lib/view";
   import Menu from "./Menu.svelte";
@@ -236,6 +236,7 @@
       pane.selected = kept;
     }
     else if (event.key.toLowerCase() === "a" && mod(event)) pane.selected = new Set(pane.rows);
+    else if (event.key.toLowerCase() === "c" && event.shiftKey && mod(event) && !local) void store.copyPath(pane as Tab);
     else return;
     event.preventDefault();
   }
@@ -420,9 +421,15 @@
     {#if !local}
       {#if menu.onRow}
         <button role="menuitem" class="h" disabled={!store.online || pane.selected.size !== 1} onclick={() => run((t) => store.askRename(t))}>Rename<span>F2</span></button>
+        <button role="menuitem" class="h" disabled={!store.online} onclick={() => run((t) => store.askPermissions(t))}>Permissions…</button>
+      {/if}
+      <button role="menuitem" class="h" onclick={() => run((t) => void store.copyPath(t))}>{pane.selected.size > 1 ? "Copy paths" : "Copy path"}<span>{keys("Ctrl+Shift+C")}</span></button>
+      {#if menu.onRow}
         <button role="menuitem" class="h danger" disabled={!store.online} onclick={() => run((t) => store.askRemove(t))}>Delete…<span>Delete</span></button>
       {/if}
-      <button role="menuitem" class="h" disabled={!store.online || !!pane.error} onclick={() => run((t) => store.askFolder(t))}>New folder<span>Ctrl+Shift+N</span></button>
+      <hr />
+      <button role="menuitem" class="h" disabled={!store.online || !!pane.error} onclick={() => run((t) => store.askNew(t, true))}>New folder<span>{keys("Ctrl+Shift+N")}</span></button>
+      <button role="menuitem" class="h" disabled={!store.online || !!pane.error} onclick={() => run((t) => store.askNew(t, false))}>New file</button>
     {/if}
   </Menu>
 {/if}

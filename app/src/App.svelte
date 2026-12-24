@@ -16,6 +16,7 @@
   import Logo from "./ui/Logo.svelte";
   import NameDialog from "./ui/NameDialog.svelte";
   import NavBar from "./ui/NavBar.svelte";
+  import PermissionsDialog from "./ui/PermissionsDialog.svelte";
   import RemoveDialog from "./ui/RemoveDialog.svelte";
   import ReplaceDialog from "./ui/ReplaceDialog.svelte";
   import ServerDialog from "./ui/ServerDialog.svelte";
@@ -60,9 +61,11 @@
     // The shell needs Ctrl and Alt, but never Command.
     else if (mod(event) && key === ",") store.settings = true;
     else if (inTerminal && !event.metaKey) return;
-    else if (mod(event) && event.shiftKey && key === "n" && tab) store.askFolder(tab);
+    else if (mod(event) && event.shiftKey && key === "n" && tab) store.askNew(tab, true);
     else if (mod(event) && key === "t" && tab) void store.newTab(tab.server);
     else if (mod(event) && key === "w" && tab) store.closeTab(tab);
+    // Alt+D is the other shortcut of Explorer. AltGr, which types letters, is Ctrl with Alt.
+    else if (((mod(event) && !event.altKey && key === "l") || (!MAC && event.altKey && !event.ctrlKey && key === "d")) && tab) store.typing = store.online;
     else if (mod(event) && key === "f") document.getElementById("search")?.focus();
     else if ((MAC ? event.metaKey && key === "[" : event.altKey && key === "arrowleft") && tab) store.step(tab, -1);
     else if ((MAC ? event.metaKey && key === "]" : event.altKey && key === "arrowright") && tab) store.step(tab, 1);
@@ -141,6 +144,7 @@
 {#if store.dialog}<ServerDialog server={store.dialog.server} />{/if}
 {#if store.settings}<SettingsDialog />{/if}
 {#if store.naming}<NameDialog {...store.naming} />{/if}
+{#if store.permitting}<PermissionsDialog {...store.permitting} />{/if}
 {#if store.replacing}<ReplaceDialog {...store.replacing} />{/if}
 {#if store.removing}<RemoveDialog {...store.removing} />{/if}
 {#if store.questions[0]}{#key store.questions[0].question}<HostKeyDialog question={store.questions[0]} />{/key}

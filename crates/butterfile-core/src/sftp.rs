@@ -8,7 +8,7 @@ use std::{
 };
 
 use futures_util::{
-    Stream, StreamExt,
+    Stream, StreamExt, TryStreamExt,
     stream::{self, FuturesOrdered},
 };
 use russh_sftp::{
@@ -24,6 +24,8 @@ use crate::{Connection, Error, Result, new_id};
 const READDIR_PIPELINE: usize = 32;
 /// Number of delete requests sent without waiting for replies.
 const REMOVE_PIPELINE: usize = 32;
+/// Number of files whose permissions are read or changed at the same time.
+const MODE_PIPELINE: usize = 32;
 const FOLDERS_AT_ONCE: usize = 8;
 const COPY_BUFFER: usize = 256 * 1024;
 
@@ -66,6 +68,26 @@ pub fn child_path(dir: &str, name: &str) -> Result<String> {
         return Err(Error::InvalidName(name.into()));
     }
     Ok(join_remote(dir, name))
+}
+
+/// The full path that a user means by `typed` while the folder `open` is on screen. `~` is `home`.
+/// Like `cd` in a shell, `..` goes back in the path as it is written, even through a link.
+pub fn typed_path(typed: &str, open: &str, home: &str) -> String {
+    let typed = typed.trim();
+    let (start, rest) = match typed.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => (home, rest),
+        _ if typed.starts_with('/') => ("", typed),
+        _ => (open, typed),
+    };
+    let mut parts = Vec::new();
+    for part in start.split('/').chain(rest.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." => drop(parts.pop()),
+            part => parts.push(part),
+        }
+    }
+    format!("/{}", parts.join("/"))
 }
 
 /// Uses two separate SFTP channels: the server handles the requests of one channel in order, so
@@ -167,6 +189,45 @@ impl Sftp {
             }
             Err(error) => Err(Error::sftp(path, error)),
         }
+    }
+
+    /// Creates an empty file. Never touches one that exists.
+    pub async fn create_file(&self, path: &str) -> Result<()> {
+        let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE;
+        match self.browse.open(path, flags, FileAttributes::empty()).await {
+            Ok(file) => self.browse.close(file.handle).await.map(drop).map_err(|e| Error::sftp(path, e)),
+            // A link that leads nowhere takes the name too, so links are not followed here.
+            Err(SftpError::Status(s))
+                if s.status_code == StatusCode::Failure && self.kind(path).await.is_ok() =>
+            {
+                Err(Error::AlreadyExists(path.into()))
+            }
+            Err(error) => Err(Error::sftp(path, error)),
+        }
+    }
+
+    /// Permissions of each path, as in [`Entry::mode`]. For a link, those of what it leads to.
+    pub async fn modes(&self, paths: &[String]) -> Result<Vec<u32>> {
+        let mode = |path: String| async move { Ok(self.stat(&path).await?.mode) };
+        stream::iter(paths.to_vec()).map(mode).buffered(MODE_PIPELINE).try_collect().await
+    }
+
+    /// Turns the permission bits in `set` on and those in `clear` off; the others stay as they are.
+    /// Goes on after an error, and returns how many paths were changed and the first error.
+    pub async fn change_modes(&self, paths: &[String], set: u32, clear: u32) -> (usize, Option<Error>) {
+        let change = |path: String| async move {
+            let old = self.stat(&path).await?.mode;
+            let mode = (old & !clear | set) & 0o7777;
+            if mode == old {
+                return Ok(());
+            }
+            let attrs = FileAttributes { permissions: Some(mode), ..FileAttributes::empty() };
+            self.browse.setstat(path.as_str(), attrs).await.map(drop).map_err(|e| Error::sftp(&path, e))
+        };
+        let results: Vec<Result<()>> =
+            stream::iter(paths.to_vec()).map(change).buffered(MODE_PIPELINE).collect().await;
+        let changed = results.iter().filter(|result| result.is_ok()).count();
+        (changed, results.into_iter().find_map(Result::err))
     }
 
     /// Moves within the server. Does not overwrite an existing target.

@@ -181,12 +181,16 @@ class Store {
   toast = $state.raw<Toast | null>(null);
   /** The open server dialog: the server being edited, or `null` for a new one. */
   dialog = $state.raw<{ server: Server | null } | null>(null);
-  /** The open "new folder" (`old` is null) or "rename" dialog. */
+  /** Whether the address bar shows a field for typing a path. */
+  typing = $state(false);
+  /** The open "new folder" or "new file" (`old` is null) or "rename" dialog. */
   naming = $state.raw<{ tab: Tab; path: string; old: string | null; isDir: boolean } | null>(null);
   /** A move that waits for an answer: `conflicts` are files that already exist in `to`. */
   replacing = $state.raw<{ server: string; from: string; names: string[]; to: string; conflicts: string[] } | null>(null);
   /** The open "delete" dialog. The names are fixed when it opens. */
   removing = $state.raw<{ tab: Tab; path: string; names: string[]; folders: number; links: number } | null>(null);
+  /** The open "permissions" dialog. */
+  permitting = $state.raw<{ tab: Tab; path: string; names: string[]; folders: number } | null>(null);
   /** Whether the settings dialog is open. */
   settings = $state(false);
   update = $state.raw<UpdatePhase>({ kind: "unknown" });
@@ -410,14 +414,17 @@ class Store {
 
   // --- Folders ---
 
-  async load(tab: Tab, keep = false) {
+  /** `reveal`: the item to select in the new list. */
+  async load(tab: Tab, keep = false, reveal: string | null = null) {
     const request = ++tab.request;
     const path = tab.path;
     tab.loading = true;
     try {
       const data = await api.list(tab.server, path);
       if (request !== tab.request) return;
+      if (reveal !== null) tab.selected = new Set();
       tab.show(data, keep);
+      if (reveal !== null) tab.reveal = reveal;
     } catch (error) {
       if (request !== tab.request) return;
       const failed = failure(error);
@@ -429,11 +436,34 @@ class Store {
     }
   }
 
-  go(tab: Tab, path: string) {
+  go(tab: Tab, path: string, reveal: string | null = null) {
     if (!this.online || path === tab.path) return;
     tab.history = [...tab.history.slice(0, tab.at + 1), path];
     tab.at++;
-    void this.load(tab);
+    void this.load(tab, false, reveal);
+  }
+
+  /**
+   * Opens a path the user typed; for a file, its folder with the file selected. Returns `false`, and
+   * stays in the open folder, if that is not possible.
+   */
+  async visit(tab: Tab, typed: string): Promise<boolean> {
+    try {
+      const { path, folder } = await api.findPath(tab.server, tab.path, typed);
+      if (this.tab !== tab || !this.online) return true;
+      const open = folder ? path : parent(path);
+      const name = folder ? null : last(path);
+      if (open !== tab.path) this.go(tab, open, name);
+      else {
+        if (name !== null) tab.query = "";
+        void this.load(tab, true, name);
+      }
+      return true;
+    } catch (error) {
+      const failed = failure(error);
+      this.say(failed.code === "notFound" ? `There is nothing at "${typed.trim()}".` : `Could not open "${typed.trim()}": ${failed.message}.`);
+      return false;
+    }
   }
 
   /** Opens item `i`: a folder in the list, a file in its own window. */
@@ -497,8 +527,27 @@ class Store {
 
   // --- Changing files on the server ---
 
-  askFolder(tab: Tab) {
-    if (this.online && !tab.error) this.naming = { tab, path: tab.path, old: null, isDir: true };
+  /** A new folder, or with `isDir` false a new empty file. */
+  askNew(tab: Tab, isDir: boolean) {
+    if (this.online && !tab.error) this.naming = { tab, path: tab.path, old: null, isDir };
+  }
+
+  askPermissions(tab: Tab) {
+    const items = tab.selectedItems();
+    if (!this.online || !items.length) return;
+    const folders = items.filter((i) => tab.data.kinds[i] === DIR).length;
+    this.permitting = { tab, path: tab.path, names: tab.selectedNames(), folders };
+  }
+
+  /** Copies the full paths of the selected items, one on each line, or the path of the open folder. */
+  async copyPath(tab: Tab) {
+    const paths = tab.selected.size ? tab.selectedItems().map(tab.child) : [tab.path];
+    try {
+      await navigator.clipboard.writeText(paths.join("\n"));
+      this.say(paths.length === 1 ? `Copied ${paths[0]}` : `Copied ${items(paths.length, "path")}.`, [], 3000);
+    } catch {
+      this.say("The path could not be copied.");
+    }
   }
 
   askRename(tab: Tab) {
@@ -516,16 +565,26 @@ class Store {
 
   /** Throws if it fails, so that the dialog can stay open and show the reason. */
   async applyName(name: string) {
-    const { tab, path, old } = this.naming!;
+    const { tab, path, old, isDir } = this.naming!;
     if (name !== old) {
       if (old === null) {
-        await api.createFolder(tab.server, path, name);
+        await (isDir ? api.createFolder : api.createFile)(tab.server, path, name);
         tab.query = "";
       } else await api.rename(tab.server, path, old, name);
       tab.reveal = name;
       this.#reload(tab.server, path);
     }
     this.naming = null;
+  }
+
+  /** `set` and `clear`: bits to turn on and off. Throws if nothing could be changed. */
+  async applyPermissions(set: number, clear: number) {
+    const { tab, path, names } = this.permitting!;
+    const { count: changed, failure: failed } = await api.changePermissions(tab.server, path, names, set, clear);
+    if (failed && !changed) throw failed;
+    this.permitting = null;
+    if (failed) this.say(`Changed the permissions of ${count(changed)} of ${items(names.length)}: ${failed.message}.`, [], 15000);
+    this.#reload(tab.server, path);
   }
 
   async remove(onProgress: (done: number, total: number) => void) {

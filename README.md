@@ -13,7 +13,7 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 
 ## Features
 
-- **Files:** browse, upload, download, move, rename and delete. Folders with 50,000 files open and scroll smoothly.
+- **Files:** browse, upload, download, move, rename, delete, and change permissions. Type or paste a path in the address bar to go straight there. Folders with 50,000 files open and scroll smoothly.
 - **Open and edit:** double-click a file on the server to edit text with syntax colors, look at a picture, or play a video or sound, each in its own window.
 - **Drag and drop:** between your computer and the server, between folders on the server, and to and from Explorer or Finder.
 - **Terminal:** opens in the same window, on the same connection.
@@ -27,6 +27,7 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 - It was tried with one real server only: OpenSSH 9.0 on the same Windows 11 computer, with Ed25519 and RSA keys. Servers on Linux, servers over the internet, password and one-time code logins to a real server, and Windows 10 have not been tried. Slow connections were only simulated.
 - The macOS version was tried on one Mac and worked there, including automatic updates and opening files.
 - Deleting on the server is final; there is no trash. The app asks first.
+- Changing the permissions of a folder does not change what is inside it.
 - Moving never merges folders that have the same name.
 - In the panel with your computer's files you cannot create, rename or delete, and it is refreshed with F5 only.
 - Only text stored as UTF-8 can be edited, up to 20 MB. Which videos play depends on the system.
