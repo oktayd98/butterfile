@@ -6,10 +6,20 @@
 # Installed copies read latest.json from the latest release. They accept only files signed with the
 # private key in the repository secret TAURI_SIGNING_PRIVATE_KEY; see "Building and releasing" in
 # README.md.
+#
+# Compiling the packages that Butterfile uses takes most of the build time, so GitHub keeps them
+# compiled. A tag can only use what the default branch has saved. That is why the same build also runs
+# on master, without publishing anything: when the packages or this file change, and every five days,
+# because GitHub deletes what nobody has used for seven days.
 name: Release
 on:
   push:
     tags: ["v*"]
+    # For branches only; GitHub ignores this list for tags.
+    paths: [Cargo.lock, "**/Cargo.toml", .github/workflows/release.yml]
+    branches: [master]
+  schedule:
+    - cron: "17 3 */5 * *"
 
 permissions:
   contents: read
@@ -29,6 +39,7 @@ jobs:
           persist-credentials: false
       - &version
         name: Check that the tag, the app version and the release text belong together
+        if: github.ref_type == 'tag'
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
           test -s "docs/releases/$GITHUB_REF_NAME.md"
@@ -38,6 +49,18 @@ jobs:
           node-version: 22
       - &rust
         run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - &compiled
+        id: compiled
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/release.yml') }}
+          # A release right after a package change starts from the previous packages. Master starts from
+          # nothing, so that old packages do not pile up.
+          restore-keys: ${{ github.ref_type == 'tag' && format('release-{0}-{1}-', runner.os, runner.arch) || '' }}
       - &packages
         run: npm ci --prefix app
       - run: npm run check --prefix app
@@ -52,14 +75,36 @@ jobs:
           mv target/release/bundle/nsis/Butterfile_*_x64-setup.exe Butterfile-setup-x64.exe
           mv target/release/bundle/nsis/Butterfile_*_x64-setup.exe.sig Butterfile-setup-x64.exe.sig
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
         with:
           name: windows
           path: Butterfile-setup-x64.exe*
           if-no-files-found: error
+      - &clean
+        name: Keep only the packages, not Butterfile itself
+        if: github.ref_type == 'branch' && steps.compiled.outputs.cache-hit != 'true'
+        run: |
+          own="-p butterfile -p butterfile-core -p butterfile-dragout -p butterfile-test-server"
+          cargo clean --locked $own
+          cargo clean --locked --release $own
+          if [ "$RUNNER_OS" = macOS ]; then
+            cargo clean --locked --release --target aarch64-apple-darwin --target x86_64-apple-darwin $own
+          fi
+          rm -rf target/release/bundle target/universal-apple-darwin
+      - &save
+        if: github.ref_type == 'branch' && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
 
   macos:
-    # The file works on both processor types wherever it is built. GitHub often has no Apple silicon
-    # machine free, and then cancels the job.
+    # The file works on both processor types wherever it is built. Apple silicon machines are faster,
+    # but GitHub often has none free, and then cancels the job after fifteen minutes. Keep everything in
+    # one job: when a run asks for a second Mac, it often waits five to ten minutes for it.
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -68,6 +113,7 @@ jobs:
       - *node
       - *rust
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - *compiled
       - *packages
       - *tests
       - run: npx --yes @tauri-apps/cli@2.13.1 build --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
@@ -89,13 +135,17 @@ jobs:
           mv target/universal-apple-darwin/release/bundle/macos/Butterfile.app.tar.gz Butterfile-macos.app.tar.gz
           mv target/universal-apple-darwin/release/bundle/macos/Butterfile.app.tar.gz.sig Butterfile-macos.app.tar.gz.sig
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
         with:
           name: macos
           path: Butterfile-macos.*
           if-no-files-found: error
+      - *clean
+      - *save
 
   # Only when both systems are ready: the website links to both files of the latest release.
   publish:
+    if: github.ref_type == 'tag'
     needs: [windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 10

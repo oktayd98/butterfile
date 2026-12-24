@@ -33,5 +33,7 @@ rand = "0.10"
 opt-level = 2
 
 [profile.release]
-lto = "thin"
+# Optimizing across packages has to start over for every build. It doubled the time of the last step,
+# and transfers were just as fast without it.
+lto = "off"
 strip = "debuginfo"
