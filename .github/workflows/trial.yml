@@ -1,0 +1,87 @@
+# Temporary: the same order of jobs with empty steps. Publishes nothing.
+name: Mac order trial
+on:
+  push:
+    branches: [claude/project-thread-9n5uxx]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    outputs: &outputs
+      started: ${{ steps.started.outputs.started }}
+    steps: &mac-steps
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - run: uname -m
+
+  mac-try-2:
+    needs: mac
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.mac.result) && !needs.mac.outputs.started }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *mac-steps
+
+  mac-try-3:
+    needs: mac-try-2
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.mac-try-2.result) && !needs.mac-try-2.outputs.started }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *mac-steps
+
+  mac-try-4:
+    needs: mac-try-3
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.mac-try-3.result) && !needs.mac-try-3.outputs.started }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *mac-steps
+
+  mac-show:
+    if: always()
+    needs: [mac, mac-try-2, mac-try-3, mac-try-4]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "RESULTS mac=${{ needs.mac.result }}/${{ needs.mac.outputs.started }} mac-try-2=${{ needs.mac-try-2.result }}/${{ needs.mac-try-2.outputs.started }} mac-try-3=${{ needs.mac-try-3.result }}/${{ needs.mac-try-3.outputs.started }} mac-try-4=${{ needs.mac-try-4.result }}/${{ needs.mac-try-4.outputs.started }}"
+
+  broken:
+    runs-on: ubuntu-latest
+    outputs: *outputs
+    steps: &broken-steps
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - run: exit 1
+
+  broken-try-2:
+    needs: broken
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.broken.result) && !needs.broken.outputs.started }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *broken-steps
+
+  broken-try-3:
+    needs: broken-try-2
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.broken-try-2.result) && !needs.broken-try-2.outputs.started }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *broken-steps
+
+  broken-try-4:
+    needs: broken-try-3
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "skipped"]'), needs.broken-try-3.result) && !needs.broken-try-3.outputs.started }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs: *outputs
+    steps: *broken-steps
+
+  broken-show:
+    if: always()
+    needs: [broken, broken-try-2, broken-try-3, broken-try-4]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "RESULTS broken=${{ needs.broken.result }}/${{ needs.broken.outputs.started }} broken-try-2=${{ needs.broken-try-2.result }}/${{ needs.broken-try-2.outputs.started }} broken-try-3=${{ needs.broken-try-3.result }}/${{ needs.broken-try-3.outputs.started }} broken-try-4=${{ needs.broken-try-4.result }}/${{ needs.broken-try-4.outputs.started }}"
+
