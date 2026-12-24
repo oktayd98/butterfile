@@ -58,6 +58,9 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '.github/workflows/release.yml') }}
+          # A release right after a package change starts from the previous packages. Master starts from
+          # nothing, so that old packages do not pile up.
+          restore-keys: ${{ github.ref_type == 'branch' && format('release-{0}-{1}-', runner.os, runner.arch) || '' }}
       - &packages
         run: npm ci --prefix app
       - run: npm run check --prefix app
