@@ -1,83 +1,17 @@
 ---
+import { offeredSystems } from '../config';
+
 interface Props {
-  href: string;
-  system: string;
-  dark?: boolean;
+  /** A short button for the top of the page. */
+  short?: boolean;
 }
 
-const { href, system, dark = false } = Astro.props;
+const { short = false } = Astro.props;
 ---
 
-<a class:list={['button', { dark }]} href={href}>
-  <svg
-    width="20"
-    height="20"
-    viewBox="0 0 20 20"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2.2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M10 3v10M5.5 9l4.500 4.500L14.500 9M4 17h12"></path>
-  </svg>
-  Download for {system}
-</a>
-
-<style>
-  .button {
-    --fold: 15px;
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 11px;
-    height: 54px;
-    padding: 0 34px 0 24px;
-    border-radius: 8px 0 8px 8px;
-    background: var(--yellow);
-    color: var(--ink);
-    font-size: 17px;
-    font-weight: 700;
-    text-decoration: none;
-    white-space: nowrap;
-    clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%);
-    transition: clip-path 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .button::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: var(--fold);
-    height: var(--fold);
-    border-radius: 0 0 0 4px;
-    background: #b9852a;
-    transition:
-      width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
-      height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .button:hover {
-    --fold: 25px;
-  }
-
-  .button:focus-visible {
-    outline: 2px solid var(--ink);
-    outline-offset: -6px;
-  }
-
-  .dark {
-    background: var(--ink);
-    color: var(--yellow);
-  }
-
-  .dark::after {
-    background: #7d5a17;
-  }
-
-  .dark:focus-visible {
-    outline-color: var(--yellow);
-  }
-</style>
+{/* One for each system; the page shows the one for the visitor's computer. */}
+{offeredSystems.map(({ id, name, download }) => (
+  <a class:list={['button', `for-${id}`, { small: short }]} href={download}>
+    {short ? 'Download' : `Download for ${name}`}
+  </a>
+))}

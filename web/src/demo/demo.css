@@ -1,0 +1,239 @@
+/*
+ * The look of the app, for the demos. The colors are the app's own, from app/src/app.css.
+ * They follow the theme of the page.
+ */
+.app-ui {
+  --bg: #1e1f23;
+  --deep: #141518;
+  --bar: #2a2b30;
+  --field: #383a41;
+  --hover: #44464f;
+  --button: #3d3f47;
+  --line: #34363c;
+  --edge: #72757f;
+  --selected: #383b44;
+  --ink: #f1f1f3;
+  --text: #cfd1d8;
+  --soft: #b9bbc3;
+  --mute: #b3b5bd;
+  --dim: #858892;
+  --danger: #ffb3a6;
+  --warn: #e8c46a;
+  --good: #5fcf8b;
+  --shade: rgb(255 255 255 / 0.05);
+  --veil: rgb(10 11 13 / 0.6);
+  --panel: #141518;
+  --file: #d9dbe1;
+  --file-fold: #9ea1ab;
+  --code-comment: #8b9a8a;
+  --code-string: #b9cf6c;
+  --code-word: #cba4f3;
+  --code-value: #f3b25c;
+
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    13px/1.4 'Segoe UI Variable Text',
+    'Segoe UI',
+    -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+:root[data-theme='light'] .app-ui {
+  --bg: #fff;
+  --deep: #e6e7eb;
+  --bar: #f3f4f6;
+  --field: #e4e5ea;
+  --hover: #dcdee4;
+  --button: #e1e3e8;
+  --line: #d9dbe1;
+  --edge: #858994;
+  --selected: #dfe2e9;
+  --ink: #1c1d21;
+  --text: #3a3d45;
+  --soft: #4d5059;
+  --mute: #5c606b;
+  --dim: #7d818c;
+  --danger: #b3261e;
+  --warn: #a86f00;
+  --good: #1f8a4c;
+  --shade: rgb(0 0 0 / 0.04);
+  --veil: rgb(40 43 52 / 0.38);
+  --panel: #fafafb;
+  --file: #bcc1cc;
+  --file-fold: #868c9a;
+  --code-comment: #6b7a68;
+  --code-string: #53641f;
+  --code-word: #7d4fae;
+  --code-value: #a95206;
+
+  color-scheme: light;
+}
+
+/* Group colors: `fill` carries white text, `accent` is drawn on the background, `tint` lies under text. */
+.app-ui [data-color='red'] {
+  --fill: #98372a;
+  --accent: #ff8f7c;
+  --tint: #44292a;
+}
+.app-ui [data-color='orange'] {
+  --fill: #8a5208;
+  --accent: #f3b25c;
+  --tint: #42331f;
+}
+.app-ui [data-color='green'] {
+  --fill: #53641f;
+  --accent: #b9cf6c;
+  --tint: #343a26;
+}
+.app-ui [data-color='teal'] {
+  --fill: #17665f;
+  --accent: #5fd3c6;
+  --tint: #203b3a;
+}
+.app-ui [data-color='blue'] {
+  --fill: #235a99;
+  --accent: #7cbcff;
+  --tint: #26384c;
+}
+.app-ui [data-color='purple'] {
+  --fill: #6d4596;
+  --accent: #cba4f3;
+  --tint: #382e46;
+}
+.app-ui [data-color='pink'] {
+  --fill: #97346a;
+  --accent: #ff94c8;
+  --tint: #442a39;
+}
+.app-ui [data-color='gray'] {
+  --fill: #565b66;
+  --accent: #c3c7d1;
+  --tint: #3a3c43;
+}
+:root[data-theme='light'] .app-ui [data-color='red'] {
+  --accent: #c0412f;
+  --tint: #fbe3df;
+}
+:root[data-theme='light'] .app-ui [data-color='orange'] {
+  --accent: #a96206;
+  --tint: #fbead0;
+}
+:root[data-theme='light'] .app-ui [data-color='green'] {
+  --accent: #64791f;
+  --tint: #ebf1d6;
+}
+:root[data-theme='light'] .app-ui [data-color='teal'] {
+  --accent: #14776e;
+  --tint: #d8f0ed;
+}
+:root[data-theme='light'] .app-ui [data-color='blue'] {
+  --accent: #2468b3;
+  --tint: #dceafa;
+}
+:root[data-theme='light'] .app-ui [data-color='purple'] {
+  --accent: #7d4fae;
+  --tint: #ece2f7;
+}
+:root[data-theme='light'] .app-ui [data-color='pink'] {
+  --accent: #b03a7b;
+  --tint: #fae1ee;
+}
+:root[data-theme='light'] .app-ui [data-color='gray'] {
+  --accent: #6a7080;
+  --tint: #e7e9ee;
+}
+
+.app-ui button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.app-ui :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.app-ui svg {
+  flex: none;
+}
+.app-ui .flat:hover:not(:disabled) {
+  background: var(--hover);
+}
+.app-ui .flat:disabled {
+  color: var(--dim);
+}
+
+.app-ui .primary,
+.app-ui .secondary {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 6px;
+}
+.app-ui .primary {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+}
+.app-ui .primary:disabled {
+  background: var(--dim);
+}
+.app-ui .secondary {
+  background: var(--button);
+}
+.app-ui .secondary:disabled {
+  color: var(--dim);
+}
+.app-ui .secondary:hover:not(:disabled) {
+  background: var(--hover);
+}
+.app-ui .danger {
+  color: var(--danger);
+}
+
+.app-ui input:not([type='checkbox']),
+.app-ui select {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+.app-ui input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+
+.app-ui .dialog {
+  padding: 22px 24px;
+}
+.app-ui .dialog h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.app-ui .dialog p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.app-ui .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}

@@ -1,8 +1,7 @@
 ---
-import '@fontsource-variable/figtree/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
-import figtree from '@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2?url';
-import { offeredSystems } from '../config';
+import '@fontsource-variable/mona-sans/wght.css';
+import font from '@fontsource-variable/mona-sans/files/mona-sans-latin-wght-normal.woff2?url';
 import '../styles/global.css';
 
 interface Props {
@@ -11,35 +10,59 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const macIsOffered = offeredSystems.some(({ id }) => id === 'mac');
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#101114" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    {macIsOffered && <script is:inline>
-      // Runs before the page is drawn, so the right download button shows from the start.
+    <script is:inline>
+      // Runs before the page is drawn, so the right button and theme show from the start.
       // iPads call themselves Macs, but have a touch screen.
       if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2) {
         document.documentElement.dataset.system = 'mac';
       }
-    </script>}
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+        }
+      } catch {
+        // Storage is off in this browser; the page stays dark.
+      }
+    </script>
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
-    <link rel="preload" href={figtree} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <slot />
   </body>
 </html>
+
+<script>
+  // Every button with data-theme-switch changes the theme of the page and of the demos.
+  const root = document.documentElement;
+
+  document.addEventListener('click', (event) => {
+    if (!(event.target as Element).closest('[data-theme-switch]')) return;
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    document
+      .querySelector('meta[name="theme-color"]')!
+      .setAttribute('content', getComputedStyle(root).getPropertyValue('--page').trim());
+    try {
+      localStorage.setItem('theme', root.dataset.theme);
+    } catch {
+      // Not remembered for the next visit.
+    }
+  });
+</script>

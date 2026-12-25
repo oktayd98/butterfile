@@ -1,24 +1,37 @@
 :root {
-  --black: #000;
-  --ink: #17130a;
-  --white: #f1f1f3;
-  --text: #c6c8cf;
-  --muted: #b9bbc3;
-  --panel: #1e1f23;
-  --panel-raised: #2a2b30;
-  --panel-deep: #141518;
-  --line: #34363c;
-  --yellow: #ffd668;
-  --amber: #f0b43c;
-  --fold: #b9852a;
-  --production: #98372a;
-  --production-line: #ff8f7c;
-  --production-tint: #44292a;
-  --test-line: #7cbcff;
-  --personal-line: #b9cf6c;
-  --sans: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
-  --mono: 'JetBrains Mono Variable', 'Cascadia Mono', Consolas, monospace;
-  --ease-out: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --page: #101114;
+  --band: #15161a;
+  --raised: #1c1d22;
+  --rule: #2a2c32;
+  --ink: #f4f3ef;
+  --text: #c2c4cb;
+  --mute: #9296a1;
+  --gold: #f0b43c;
+  --gold-light: #ffd668;
+  --gold-dark: #b9852a;
+  --link: #f7c65b;
+  --on-gold: #1b1608;
+  --plate: #26282e;
+  --plate-fold: #3b3e46;
+
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  scroll-padding-top: 80px;
+}
+
+:root[data-theme='light'] {
+  --page: #fff;
+  --band: #f6f6f7;
+  --raised: #fff;
+  --rule: #dedfe4;
+  --ink: #17181c;
+  --text: #43464f;
+  --mute: #686c78;
+  --link: #85590c;
+  --plate: #e4e5ea;
+  --plate-fold: #c4c7d0;
+
+  color-scheme: light;
 }
 
 *,
@@ -27,118 +40,208 @@
   box-sizing: border-box;
 }
 
-html {
-  background: var(--black);
-  scroll-behavior: smooth;
-}
-
 body {
   margin: 0;
-  color: var(--white);
-  font: 400 18px/1.55 var(--sans);
+  overflow-x: clip;
+  background: var(--page);
+  color: var(--text);
+  font:
+    17px/1.6 'Mona Sans Variable',
+    system-ui,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 h1,
 h2,
 h3,
-p {
+p,
+ol,
+ul,
+dl,
+dd {
   margin: 0;
+  padding: 0;
 }
 
 h1,
-h2 {
-  font-weight: 700;
+h2,
+h3 {
+  color: var(--ink);
+  font-weight: 500;
   text-wrap: balance;
 }
 
 h2 {
-  font-size: clamp(44px, 7vw, 100px);
-  line-height: 0.98;
-  letter-spacing: -0.045em;
+  font-size: clamp(30px, 3.4vw, 42px);
+  line-height: 1.12;
+  letter-spacing: -0.028em;
 }
 
 h3 {
-  font-size: 24px;
-  line-height: 1.25;
-  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.35;
   letter-spacing: -0.01em;
 }
 
-p {
-  text-wrap: pretty;
-}
-
-b,
-strong {
-  font-weight: 600;
-}
-
 a {
-  color: var(--white);
+  color: var(--link);
+  text-underline-offset: 3px;
 }
 
-a:hover {
-  color: var(--yellow);
-}
-
-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: default;
-}
-
-:focus-visible {
-  outline: 2px solid var(--yellow);
+:is(a, button):focus-visible {
+  outline: 2px solid var(--link);
   outline-offset: 3px;
 }
 
-section {
-  position: relative;
-  scroll-margin-top: 60px;
-}
-
 .wrap {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 0 40px;
+  width: min(1200px, 100% - 80px);
+  margin-inline: auto;
 }
 
-.badge {
-  padding: 2px 9px;
-  border-radius: 4px;
-  background: var(--production);
-  color: #fff;
+/* The visitor's own system is set on <html> in Base.astro. Windows is the default. */
+.for-mac,
+html[data-system='mac'] .for-windows {
+  display: none !important;
+}
+
+html[data-system='mac'] .for-mac {
+  display: revert !important;
+}
+
+html[data-system='mac'] .for-mac.button {
+  display: inline-flex !important;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 16px;
   font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s;
 }
 
-@media (max-width: 900px) {
+.button:hover {
+  background: var(--gold-light);
+}
+
+.button.quiet {
+  border-color: var(--rule);
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.button.quiet:hover {
+  border-color: var(--mute);
+}
+
+.button.small {
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+/* A sheet of paper with a folded corner that shows behind a panel, as in the logo. */
+.plate {
+  position: relative;
+  isolation: isolate;
+}
+
+.plate::before,
+.plate::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+}
+
+.plate::before {
+  inset: -12px -12px 40px 40px;
+  border-radius: 10px;
+  background: var(--plate);
+  clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 0 100%);
+}
+
+.plate::after {
+  top: -12px;
+  right: -12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 0 0 0 7px;
+  background: var(--plate-fold);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+.plate.gold {
+  --plate: var(--gold);
+  --plate-fold: var(--gold-dark);
+}
+
+.panel {
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+
+/* Rows of facts between thin lines. */
+.facts {
+  border-top: 1px solid var(--rule);
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.7fr) 1.6fr;
+  gap: 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.facts dt {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+@media (max-width: 720px) {
   .wrap {
-    padding: 0 20px;
+    width: calc(100% - 40px);
+  }
+}
+
+@media (max-width: 480px) {
+  .plate::before {
+    inset: -8px -8px 40px 40px;
+    clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
   }
 
-  .wide-only {
-    display: none !important;
+  .plate::after {
+    top: -8px;
+    right: -8px;
+    width: 22px;
+    height: 22px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
+  :root {
     scroll-behavior: auto;
   }
 
   *,
   *::before,
   *::after {
-    animation: none !important;
-    transition: none !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

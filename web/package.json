@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@astrojs/svelte": "^9.1.7",
-    "@fontsource-variable/figtree": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/mona-sans": "^5.3.1",
     "astro": "^7.5.3",
     "svelte": "^5.63.0"
   },

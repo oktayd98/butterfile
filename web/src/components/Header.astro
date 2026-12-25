@@ -1,25 +1,35 @@
 ---
+import { repository } from '../config';
+import DownloadButton from './DownloadButton.astro';
+import GitHubMark from './GitHubMark.astro';
 import Logo from './Logo.astro';
-
-const links = [
-  ['#drag', 'Drag and drop'],
-  ['#colors', 'Colors'],
-  ['#terminal', 'Terminal'],
-  ['#safety', 'Safety'],
-];
 ---
 
 <header>
   <div class="wrap">
-    <a class="home" href="#top">
-      <Logo size={34} />
+    <a class="name" href="#top">
+      <Logo size={30} />
       Butterfile
     </a>
-    <nav class="wide-only" aria-label="Page sections">
-      {links.map(([href, label]) => (
-        <a href={href}>{label}</a>
-      ))}
+    <nav aria-label="Sections">
+      <a href="#servers">Servers and S3</a>
+      <a href="#files">Files</a>
+      <a href="#groups">Groups</a>
+      <a href="#security">Security</a>
     </nav>
+    <div class="right">
+      <a class="github" href={repository}>
+        <GitHubMark />
+        <span>GitHub</span>
+      </a>
+      <button type="button" data-theme-switch aria-label="Switch between dark and light">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+          <path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor"></path>
+        </svg>
+      </button>
+      <DownloadButton short />
+    </div>
   </div>
 </header>
 
@@ -27,39 +37,88 @@ const links = [
   header {
     position: sticky;
     top: 0;
-    z-index: 20;
-    background: var(--black);
+    z-index: 10;
+    border-bottom: 1px solid var(--rule);
+    background: var(--page);
   }
 
   .wrap {
     display: flex;
     align-items: center;
-    height: 76px;
+    gap: 40px;
+    height: 64px;
   }
 
-  a {
-    text-decoration: none;
-  }
-
-  .home {
+  .name {
     display: flex;
     align-items: center;
-    gap: 9px;
-    color: var(--white);
-    font-size: 23px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    gap: 8px;
+    color: var(--ink);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-decoration: none;
   }
 
   nav {
     display: flex;
-    gap: 28px;
-    margin-left: auto;
-    font-size: 16px;
-    font-weight: 500;
+    gap: 26px;
   }
 
-  nav a {
-    padding: 12px 0;
+  nav a,
+  .github {
+    color: var(--text);
+    font-size: 15px;
+    text-decoration: none;
+  }
+
+  nav a:hover,
+  .github:hover,
+  button:hover {
+    color: var(--ink);
+  }
+
+  .right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  .github {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 8px;
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-right: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  @media (max-width: 900px) {
+    nav {
+      display: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .github span {
+      display: none;
+    }
+
+    .right {
+      gap: 2px;
+    }
   }
 </style>

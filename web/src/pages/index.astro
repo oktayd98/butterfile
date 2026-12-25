@@ -1,33 +1,15 @@
 ---
-import DragAndDrop from '../components/DragAndDrop.svelte';
-import Download from '../components/Download.astro';
-import Footer from '../components/Footer.astro';
-import GroupColors from '../components/GroupColors.svelte';
 import Header from '../components/Header.astro';
 import Hero from '../components/Hero.astro';
-import Safety from '../components/Safety.astro';
-import Terminal from '../components/Terminal.svelte';
 import Base from '../layouts/Base.astro';
 ---
 
 <Base
-  title="Butterfile: a file manager for your servers"
-  description="Butterfile connects over SFTP and shows remote files the way Explorer shows local ones. There’s a terminal in the same window."
+  title="Butterfile: a file manager and terminal for your servers"
+  description="Butterfile connects to SFTP servers and Amazon S3 buckets, with a terminal in the same window. Free and open source, for Windows and macOS."
 >
   <Header />
   <main>
     <Hero />
-    <DragAndDrop client:visible={{ rootMargin: '300px' }} />
-    <GroupColors client:visible={{ rootMargin: '300px' }} />
-    <Terminal client:visible={{ rootMargin: '300px' }} />
-    <Safety />
-    <Download />
   </main>
-  <Footer />
 </Base>
-
-<script>
-  import { followScroll } from '../lib/scroll';
-
-  followScroll();
-</script>
