@@ -8,6 +8,7 @@
 
   const tab = $derived(store.tab);
   const saved = $derived(tab ? store.servers.get(tab.server) : undefined);
+  const s3 = $derived(store.isS3(tab?.server));
   const crumbs = $derived.by(() => {
     if (!tab) return [];
     const parts = tab.path.split("/").filter(Boolean);
@@ -88,7 +89,7 @@
     {:else}<input aria-label="Search this folder" placeholder="Search this folder" disabled />{/if}
   </label>
   <button class={["h panel", { on: store.computerShown && tab }]} onclick={() => store.toggleComputer()} disabled={!tab} aria-pressed={store.computerShown} title={keys("Files on this computer (Ctrl+B)")}><Icon name="computer" />{COMPUTER}</button>
-  <button class={["h panel", { on: store.panel && tab }]} onclick={() => (store.panel = !store.panel)} disabled={!tab} aria-pressed={store.panel} title={keys("Bottom panel (Ctrl+J)")}><Icon name="terminal" />Terminal</button>
+  <button class={["h panel", { on: store.panel && tab }]} onclick={() => (store.panel = !store.panel)} disabled={!tab} aria-pressed={store.panel} title={keys("Bottom panel (Ctrl+J)")}><Icon name={s3 ? "transfers" : "terminal"} />{s3 ? "Transfers" : "Terminal"}</button>
 </div>
 
 <style>

@@ -9,7 +9,7 @@ use std::{
 };
 
 use block2::DynBlock;
-use butterfile_core::{Entry, EntryKind, Result, Sftp, place};
+use butterfile_core::{Entry, EntryKind, Result, Storage, place};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use objc2::{
     AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -35,9 +35,9 @@ pub struct PreparedDrag {
     files: Vec<DragFile>,
 }
 
-pub async fn prepare(sftp: Sftp, files: Vec<DragFile>, on_event: OnEvent) -> Result<PreparedDrag> {
+pub async fn prepare(storage: Storage, files: Vec<DragFile>, on_event: OnEvent) -> Result<PreparedDrag> {
     let left = Arc::new(AtomicUsize::new(files.len()));
-    let remote = Remote { sftp, runtime: Handle::current(), on_event, left, ok: Arc::new(AtomicBool::new(true)) };
+    let remote = Remote { storage, runtime: Handle::current(), on_event, left, ok: Arc::new(AtomicBool::new(true)) };
     Ok(PreparedDrag { remote, files })
 }
 
@@ -194,7 +194,7 @@ impl Promise {
 
 #[derive(Clone)]
 struct Remote {
-    sftp: Sftp,
+    storage: Storage,
     runtime: Handle,
     on_event: OnEvent,
     /// Dragged items that Finder has not received yet, and whether all went well so far.
@@ -224,12 +224,12 @@ impl Remote {
         let mut files = Vec::new();
         let mut used = HashSet::new();
         let mut dirs = HashMap::from([(Vec::new(), to.to_owned())]);
-        for mut item in self.sftp.walk(&file.remote).await? {
+        for mut item in self.storage.walk(&file.remote).await? {
             // `walk` returns parents first, so the parent already has its local path.
             let Some(parent) = dirs.get(&item.relative[..item.relative.len() - 1]) else { continue };
             if item.entry.kind == EntryKind::Symlink {
                 // As in the transfer queue: only links to files are followed.
-                match self.sftp.stat(&item.remote).await {
+                match self.storage.stat(&item.remote).await {
                     Ok(end) if end.kind == EntryKind::File => item.entry = end,
                     _ => continue,
                 }
@@ -260,7 +260,7 @@ impl Remote {
             let size = entry.size.max(position);
             (self.on_event)(DragEvent::Read { remote: remote.into(), position, size });
         };
-        self.sftp.download(remote, to, true, report).await?;
+        self.storage.download(remote, to, true, report).await?;
         Ok(())
     }
 }
@@ -296,7 +296,7 @@ mod tests {
             let files = files.filter(|e| e.name == "assets" || e.name == "backup-5mb.bin");
             let files: Vec<_> = files.map(|entry| DragFile { remote: format!("/site/{}", entry.name), entry }).collect();
             assert_eq!(files.len(), 2);
-            let drag = prepare(sftp, files, Arc::new(move |event| seen.lock().unwrap().push(event))).await.unwrap();
+            let drag = prepare(sftp.into(), files, Arc::new(move |event| seen.lock().unwrap().push(event))).await.unwrap();
             (server, connection, drag)
         });
         let queue = NSOperationQueue::new();

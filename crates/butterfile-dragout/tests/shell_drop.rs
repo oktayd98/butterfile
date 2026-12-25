@@ -62,7 +62,7 @@ fn drop_into(names: &[&str], dir: &str, target: &Path) -> Vec<DragEvent> {
             assert!(!on_ui_thread || matches!(event, DragEvent::Finished { .. }), "{event:?}");
             drop(tx.lock().unwrap().send(event));
         });
-        (server, prepare(sftp, files, on_event).await.unwrap())
+        (server, prepare(sftp.into(), files, on_event).await.unwrap())
     });
 
     let mut events = Vec::new();

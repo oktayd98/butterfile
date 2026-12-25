@@ -69,9 +69,9 @@ On Windows, clone into a folder with a short path, such as `C:\src\butterfile`; 
 
 | Folder | What it holds |
 |---|---|
-| `crates/butterfile-core` | Connection, SFTP, terminal, transfer queue, settings and password vault |
+| `crates/butterfile-core` | Connection, SFTP, S3, terminal, transfer queue, settings and password vault |
 | `crates/butterfile-dragout` | Dragging files out to Explorer and Finder |
-| `crates/butterfile-test-server` | In-memory SSH server for the tests and the demo; not part of the product |
+| `crates/butterfile-test-server` | In-memory SSH and S3 servers for the tests and the demo; not part of the product |
 | `app/src-tauri` | The desktop shell ([Tauri 2](https://tauri.app)) that connects the core to the UI |
 | `app/src` | The UI ([Svelte 5](https://svelte.dev), TypeScript) |
 | `app/e2e` | Scripts that drive and measure the app in a real window |

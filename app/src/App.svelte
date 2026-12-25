@@ -137,7 +137,7 @@
     {#if tab}<span>{items(tab.rows.length)}</span>{/if}<span>{picked}</span>
     {#if store.update.kind === "ready"}<button class="update" onclick={() => store.restartToUpdate()} title="Version {store.update.version} is ready">Restart to update</button>{/if}
     <button class="transfers" onclick={() => { store.view = "transfers"; store.panel = true; }}>{store.active ? `${items(store.active, "transfer")} running` : "No transfers running"}</button>
-    {#if tab}<span>{store.online ? "SFTP" : "Not connected"}</span>{/if}
+    {#if tab}<span>{!store.online ? "Not connected" : store.isS3(tab.server) ? "S3" : "SFTP"}</span>{/if}
   </footer>
 </div>
 

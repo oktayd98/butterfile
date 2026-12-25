@@ -12,6 +12,7 @@
 
   // A list stays on its side: only the tab behind the server list changes.
   const local = untrack(() => pane.local);
+  const s3 = $derived(!local && store.isS3((pane as Tab).server));
   const prefix = local ? "local" : "row";
   const ROW = 30;
   // WebView2 scrolls on a separate thread and can be a frame or two ahead of JavaScript. This
@@ -383,7 +384,7 @@
 </script>
 
 <section
-  class={{ off: !local && !store.online, over: drag.target?.pane === pane && drag.target.row < 0 && !drag.target.crumb, local }}
+  class={{ off: !local && !store.online, over: drag.target?.pane === pane && drag.target.row < 0 && !drag.target.crumb, local, s3 }}
   aria-label={local ? "Files on this computer" : "Files on the server"} bind:this={section}
 >
   <div class="head">
@@ -420,8 +421,8 @@
     {/if}
     {#if !local}
       {#if menu.onRow}
-        <button role="menuitem" class="h" disabled={!store.online || pane.selected.size !== 1} onclick={() => run((t) => store.askRename(t))}>Rename<span>F2</span></button>
-        <button role="menuitem" class="h" disabled={!store.online} onclick={() => run((t) => store.askPermissions(t))}>Permissions…</button>
+        <button role="menuitem" class="h" disabled={!store.online || pane.selected.size !== 1 || (s3 && pane.data.kinds[pane.selectedItems()[0]] === DIR)} onclick={() => run((t) => store.askRename(t))}>Rename<span>F2</span></button>
+        {#if !s3}<button role="menuitem" class="h" disabled={!store.online} onclick={() => run((t) => store.askPermissions(t))}>Permissions…</button>{/if}
       {/if}
       <button role="menuitem" class="h" onclick={() => run((t) => void store.copyPath(t))}>{pane.selected.size > 1 ? "Copy paths" : "Copy path"}<span>{keys("Ctrl+Shift+C")}</span></button>
       {#if menu.onRow}
@@ -442,11 +443,14 @@
     padding: 0 12px;
   }
   .local .head, .local .list :global(.row) { grid-template-columns: minmax(0, 1fr) 72px; }
+  /* Files on S3 have no owner and no permissions. */
+  .s3 .head .owner, .s3 .head .mode, .s3 .list :global(.row .owner), .s3 .list :global(.row .mode) { display: none; }
   /* A narrow list drops the least needed columns, so that names stay readable. */
   @container (max-width: 640px) {
     section:not(.local) > .head, section:not(.local) > .list :global(.row) { grid-template-columns: minmax(140px, 1fr) 124px 72px 84px; }
     .head .owner, .list :global(.row .owner) { display: none; }
   }
+  section.s3 > .head, section.s3 > .list :global(.row) { grid-template-columns: minmax(140px, 1fr) 124px 72px; }
   @container (max-width: 480px) {
     section:not(.local) > .head, section:not(.local) > .list :global(.row) { grid-template-columns: minmax(100px, 1fr) 72px; }
     .head .modified, .head .mode, .list :global(.row .modified), .list :global(.row .mode) { display: none; }

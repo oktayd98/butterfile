@@ -1,8 +1,9 @@
-//! SFTP server that listens only on 127.0.0.1 and keeps its files in memory. The password is
+//! SFTP server (and a small S3 service) that listens only on 127.0.0.1 and keeps its files in memory. The password is
 //! generated at random on every run; nothing is written to disk.
 
 mod files;
 mod latency;
+mod s3;
 mod session;
 
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
@@ -16,6 +17,7 @@ use russh::{
 use tokio::{net::TcpListener, task::JoinHandle};
 
 pub use files::{Files, generated};
+pub use s3::{BUCKET, S3Server, State as S3State};
 
 pub const USER: &str = "demo";
 

@@ -16,6 +16,9 @@ use crate::{Error, HostKey, HostKeyPolicy, Result, error::io_text};
 pub enum Login {
     Password,
     Key { path: String },
+    /// Not a server but S3: `host` is the address of the service, empty for Amazon's, and `user` the
+    /// id of the access key.
+    S3 { region: String, bucket: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

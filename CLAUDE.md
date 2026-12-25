@@ -11,7 +11,7 @@ Butterfile is an SFTP file manager and terminal for Windows and macOS. The name 
 
 ## Technology
 
-- Core: Rust. `russh` + `russh-sftp` for SFTP and SSH.
+- Core: Rust. `russh` + `russh-sftp` for SFTP and SSH. S3 is our own small client on `reqwest`, which the updater uses anyway; there is no AWS SDK.
 - UI: Tauri 2 (approved on December 23, 2026). `xterm.js` for the terminal view. GPUI is reconsidered only if the macOS trial fails.
 - UI framework: Svelte 5 and Vite, in `app/src`. The user has not explicitly approved it yet. For speed, the rows of the file list are drawn by hand, not by Svelte (`FileList.svelte`).
 
@@ -30,5 +30,5 @@ Butterfile is an SFTP file manager and terminal for Windows and macOS. The name 
 
 ## Security
 
-- Passwords and key passphrases are stored only in Windows Credential Manager or macOS Keychain; they are never written to the settings file or to logs.
+- Passwords, key passphrases and S3 secret keys are stored only in Windows Credential Manager or macOS Keychain; they are never written to the settings file or to logs.
 - The user approves the host key on the first connection. If it changes later, the connection is stopped and the user is warned.

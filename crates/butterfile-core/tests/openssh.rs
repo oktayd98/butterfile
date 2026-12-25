@@ -9,7 +9,7 @@ use std::{
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp, TransferState, Transfers,
+    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp, Storage, TransferState, Transfers,
 };
 
 struct Target {
@@ -88,7 +88,7 @@ async fn files_and_folders() {
     let up = began.elapsed();
     let back = local.join("back.bin");
     let began = Instant::now();
-    sftp.download(&at("çalışma günlüğü.bin"), &back, false, |_| {}).await.unwrap();
+    Storage::from(sftp.clone()).download(&at("çalışma günlüğü.bin"), &back, false, |_| {}).await.unwrap();
     println!("20 MB: up {up:?}, down {:?}", began.elapsed());
     assert!(std::fs::read(&back).unwrap() == data);
 
@@ -114,7 +114,7 @@ async fn files_and_folders() {
     println!("{:?}", sftp.list(&at("Yeni İş")).await.unwrap());
 
     assert!(matches!(sftp.list(&at("missing")).await, Err(Error::NotFound(_))));
-    assert!(matches!(sftp.download(&at("missing"), &local.join("x"), false, |_| {}).await, Err(Error::NotFound(_))));
+    assert!(matches!(Storage::from(sftp.clone()).download(&at("missing"), &local.join("x"), false, |_| {}).await, Err(Error::NotFound(_))));
     finish(&sftp, remote, local).await;
 }
 

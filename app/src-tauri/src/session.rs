@@ -6,16 +6,23 @@ use std::{
     },
 };
 
-use butterfile_core::{Connection, Error, Secret, Sftp, Store, Transfers, Vault};
+use butterfile_core::{Connection, Error, Secret, Storage, Store, Transfers, Vault};
 use serde::Serialize;
 use tokio::sync::oneshot;
 
 use crate::terminal::OpenTerminal;
 
 pub struct Session {
-    pub connection: Connection,
-    pub sftp: Sftp,
+    /// S3 has none; each request stands alone.
+    pub connection: Option<Connection>,
+    pub storage: Storage,
     pub home: String,
+}
+
+impl Session {
+    pub fn is_closed(&self) -> bool {
+        self.connection.as_ref().is_some_and(Connection::is_closed)
+    }
 }
 
 pub struct App {
@@ -68,7 +75,7 @@ impl App {
         let sessions = self.sessions.lock().unwrap();
         sessions
             .get(server)
-            .filter(|s| !s.connection.is_closed())
+            .filter(|s| !s.is_closed())
             .cloned()
             .ok_or_else(|| Failure::new("closed", "not connected to the server"))
     }
@@ -96,7 +103,7 @@ impl Failure {
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         let code = match &error {
-            Error::AuthRejected(_) | Error::LoginTimeout => "auth",
+            Error::AuthRejected(_) | Error::LoginTimeout | Error::AccessKey(_) => "auth",
             Error::Key(_) | Error::PassphraseNeeded | Error::WrongPassphrase => "key",
             // The user said no; there is nothing to explain.
             Error::HostKeyRejected | Error::LoginCancelled => "rejected",

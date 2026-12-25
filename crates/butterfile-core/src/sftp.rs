@@ -2,13 +2,13 @@ use std::{
     cmp::Reverse,
     collections::HashSet,
     io::SeekFrom,
-    path::{Path, PathBuf},
+    path::Path,
     pin::pin,
     sync::Arc,
 };
 
 use futures_util::{
-    Stream, StreamExt, TryStreamExt,
+    StreamExt, TryStreamExt,
     stream::{self, FuturesOrdered},
 };
 use russh_sftp::{
@@ -17,7 +17,7 @@ use russh_sftp::{
 };
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
-use crate::{Connection, Error, Result, new_id};
+use crate::{Connection, Error, Result, new_id, storage::UploadStep};
 
 /// Number of READDIR requests sent back to back without waiting for replies. OpenSSH returns at
 /// most 100 items per reply, so waiting for each one would cost 500 round trips for 50,000 files.
@@ -322,26 +322,9 @@ impl Sftp {
     }
 
     /// Opens a file for reading in pieces. Read-ahead happens inside `russh-sftp`.
-    pub async fn open_read(&self, path: &str) -> Result<RemoteFile> {
+    pub async fn open_read(&self, path: &str) -> Result<SftpFile> {
         let file = self.transfer.open(path).await.map_err(|e| Error::sftp(path, e))?;
-        Ok(RemoteFile { file })
-    }
-
-    /// The whole content of a file of at most `limit` bytes. The size the server reports is not
-    /// trusted: files under `/proc` report 0.
-    pub async fn read(&self, path: &str, limit: u64) -> Result<Vec<u8>> {
-        let mut file = self.open_read(path).await?;
-        let mut content = Vec::new();
-        let mut buffer = vec![0; COPY_BUFFER];
-        loop {
-            match file.read(&mut buffer).await? {
-                0 => return Ok(content),
-                read => content.extend_from_slice(&buffer[..read]),
-            }
-            if content.len() as u64 > limit {
-                return Err(Error::TooLarge(limit / (1024 * 1024)));
-            }
-        }
+        Ok(SftpFile { file })
     }
 
     /// Replaces the content of a file, or creates it. The file itself stays the same, so its owner,
@@ -360,7 +343,8 @@ impl Sftp {
         let mut level = vec![(root.to_owned(), Vec::<String>::new())];
         while !level.is_empty() {
             let dirs = level.iter().map(|(dir, _)| dir.clone()).collect();
-            let mut lists = pin!(self.list_all(dirs));
+            let list = |dir: String| async move { self.list(&dir).await };
+            let mut lists = pin!(stream::iter::<Vec<String>>(dirs).map(list).buffered(FOLDERS_AT_ONCE));
             let mut next = Vec::new();
             for (dir, prefix) in &level {
                 for entry in lists.next().await.expect("one list for each folder")? {
@@ -378,16 +362,6 @@ impl Sftp {
         Ok(found)
     }
 
-    /// Lists several folders at the same time; the results come in the order of `dirs`.
-    pub(crate) fn list_all(&self, dirs: Vec<String>) -> impl Stream<Item = Result<Vec<Entry>>> + Send {
-        let sftp = self.clone();
-        let list = move |dir: String| {
-            let sftp = sftp.clone();
-            async move { sftp.list(&dir).await }
-        };
-        stream::iter(dirs).map(list).buffered(FOLDERS_AT_ONCE)
-    }
-
     /// Sends a file. `progress` is called with the total number of bytes transferred so far.
     pub async fn upload(
         &self,
@@ -401,22 +375,22 @@ impl Sftp {
                 progress(bytes);
             }
         };
-        self.upload_through(local, remote, &remote_part(remote), overwrite, on_step).await
+        self.upload_steps(local, remote, overwrite, on_step).await
     }
 
-    /// Writes to `part`, a new file next to `remote`, and gives it the real name when it is complete.
+    /// Writes to a new file next to `remote`, and gives it the real name when it is complete.
     /// Until then a file that is being overwritten stays as it was.
-    pub(crate) async fn upload_through(
+    pub(crate) async fn upload_steps(
         &self,
         local: &Path,
         remote: &str,
-        part: &str,
         overwrite: bool,
         mut on_step: impl FnMut(UploadStep),
     ) -> Result<u64> {
+        let part = &remote_part(remote);
         let mut source = tokio::fs::File::open(local).await?;
         let (mut target, place) = self.open_target(remote, part, overwrite).await?;
-        on_step(UploadStep::Sent(0));
+        on_step(UploadStep::Started(Some(part.to_owned())));
 
         let sent = async {
             let mut buffer = vec![0; COPY_BUFFER];
@@ -537,57 +511,6 @@ impl Sftp {
         self.browse.setstat(path, change).await.is_ok()
     }
 
-    /// `progress` is as in [`Sftp::upload`]. Writes to `*.butterfile-part` first and renames it to the real name when done.
-    pub async fn download(
-        &self,
-        remote: &str,
-        local: &Path,
-        overwrite: bool,
-        mut progress: impl FnMut(u64),
-    ) -> Result<u64> {
-        let taken = || Error::AlreadyExists(local.display().to_string());
-        if !overwrite && tokio::fs::try_exists(local).await? {
-            return Err(taken());
-        }
-        let mut source = self.open_read(remote).await?;
-        let part = part_path(local);
-
-        let copied: Result<u64> = async {
-            let mut target = tokio::fs::File::create(&part).await?;
-            progress(0);
-            let mut buffer = vec![0; COPY_BUFFER];
-            let mut total = 0;
-            loop {
-                let read = source.read(&mut buffer).await?;
-                if read == 0 {
-                    break;
-                }
-                target.write_all(&buffer[..read]).await?;
-                total += read as u64;
-                progress(total);
-            }
-            target.flush().await?;
-            drop(target);
-            if !overwrite && tokio::fs::try_exists(local).await? {
-                return Err(taken());
-            }
-            tokio::fs::rename(&part, local).await?;
-            Ok(total)
-        }
-        .await;
-
-        if copied.is_err() {
-            let _ = tokio::fs::remove_file(&part).await;
-        }
-        copied
-    }
-}
-
-/// Where [`Sftp::download`] keeps the file until it is complete.
-pub(crate) fn part_path(local: &Path) -> PathBuf {
-    let mut name = local.as_os_str().to_owned();
-    name.push(".butterfile-part");
-    name.into()
 }
 
 /// A new name next to `remote` for a file that is being sent. Two uploads never share one.
@@ -602,13 +525,6 @@ pub(crate) fn remote_part(remote: &str) -> String {
     format!("{folder}{slash}{}.{}.butterfile-part", &name[..end], &new_id()[8..])
 }
 
-pub(crate) enum UploadStep {
-    /// This many bytes were sent. The first one, with 0, means that the part exists.
-    Sent(u64),
-    /// Everything was sent; the file is about to get its real name.
-    Finishing,
-}
-
 /// What becomes of the part of an upload.
 enum Place {
     New,
@@ -618,11 +534,11 @@ enum Place {
     Direct,
 }
 
-pub struct RemoteFile {
+pub struct SftpFile {
     file: File,
 }
 
-impl RemoteFile {
+impl SftpFile {
     /// Fills the buffer as far as possible; returns 0 only at the end of the file.
     pub async fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
         let mut filled = 0;

@@ -1,6 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type Login = { kind: "password" } | { kind: "key"; path: string };
+export type Login = { kind: "password" } | { kind: "key"; path: string }
+  /** Here `host` is the address of the service, empty for Amazon's, and `user` the id of the access key. */
+  | { kind: "s3"; region: string; bucket: string };
 export interface Server { id: string; name: string; host: string; port: number; user: string; login: Login }
 export interface Group { id: string; name: string; color: string; open: boolean; servers: Server[] }
 

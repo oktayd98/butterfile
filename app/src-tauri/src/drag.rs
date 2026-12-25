@@ -43,7 +43,7 @@ pub async fn start_drag(
     {
         use butterfile_dragout::{DragEvent, DragFile, prepare};
 
-        let sftp = app.session(&server)?.sftp.clone();
+        let storage = app.session(&server)?.storage.clone();
         let files = items
             .into_iter()
             .map(|item| DragFile {
@@ -88,7 +88,7 @@ pub async fn start_drag(
             }
             let _ = events.emit("drag-out", progress);
         });
-        let drag = prepare(sftp, files, on_event).await.map_err(failed)?;
+        let drag = prepare(storage, files, on_event).await.map_err(failed)?;
         let (tx, rx) = tokio::sync::oneshot::channel();
         #[cfg(windows)]
         let run = move || drag.run();

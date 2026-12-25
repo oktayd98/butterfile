@@ -10,3 +10,4 @@ russh.workspace = true
 russh-sftp.workspace = true
 tokio.workspace = true
 rand.workspace = true
+ring.workspace = true

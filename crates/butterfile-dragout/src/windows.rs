@@ -8,7 +8,7 @@ use std::{
     time::Instant,
 };
 
-use butterfile_core::{Entry, EntryKind, RemoteFile, Sftp, windows_safe_name};
+use butterfile_core::{Entry, EntryKind, RemoteFile, Storage, windows_safe_name};
 use tokio::runtime::Handle;
 use windows::{
     Win32::{
@@ -56,7 +56,7 @@ pub struct PreparedDrag {
 ///
 /// If the object were created on the UI thread, every read by Explorer would run on that thread and
 /// freeze the window while waiting for the network.
-pub async fn prepare(sftp: Sftp, files: Vec<DragFile>, on_event: OnEvent) -> Result<PreparedDrag> {
+pub async fn prepare(storage: Storage, files: Vec<DragFile>, on_event: OnEvent) -> Result<PreparedDrag> {
     static KEEP_MTA: Once = Once::new();
     // Kept for the whole process so that threads without an apartment count as part of the MTA.
     KEEP_MTA.call_once(|| drop(unsafe { CoIncrementMTAUsage() }));
@@ -66,7 +66,7 @@ pub async fn prepare(sftp: Sftp, files: Vec<DragFile>, on_event: OnEvent) -> Res
     let shared = copying.clone();
     let object = tokio::task::spawn_blocking(move || {
         let object: IDataObject = RemoteData {
-            remote: Remote { sftp, runtime, on_event },
+            remote: Remote { storage, runtime, on_event },
             files,
             items: OnceLock::new(),
             copying: shared,
@@ -129,7 +129,7 @@ impl IDropSource_Impl for DropSource_Impl {
 
 #[derive(Clone)]
 struct Remote {
-    sftp: Sftp,
+    storage: Storage,
     runtime: Handle,
     on_event: OnEvent,
 }
@@ -218,7 +218,7 @@ impl RemoteData {
                 let children = self
                     .remote
                     .runtime
-                    .block_on(self.remote.sftp.walk(&file.remote))
+                    .block_on(self.remote.storage.walk(&file.remote))
                     .map_err(|e| self.remote.fail(&file.remote, &e))?;
                 items.push(Item {
                     remote: file.remote.clone(),
@@ -418,7 +418,7 @@ impl RemoteStream {
             // The file is opened only when it is really going to be read.
             let file = match &mut state.file {
                 Some(file) => file,
-                none => none.insert(self.remote.sftp.open_read(&self.path).await?),
+                none => none.insert(self.remote.storage.open_read(&self.path).await?),
             };
             if state.at != state.position {
                 file.seek(state.position).await?;

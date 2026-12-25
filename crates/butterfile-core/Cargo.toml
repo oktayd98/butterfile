@@ -1,6 +1,6 @@
 [package]
 name = "butterfile-core"
-description = "The Butterfile core: SSH connection, SFTP and transfers. Independent of the UI."
+description = "The Butterfile core: SSH connection, SFTP, S3 and transfers. Independent of the UI."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -16,6 +16,10 @@ serde_json.workspace = true
 keyring.workspace = true
 bytes.workspace = true
 rand.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+ring.workspace = true
+quick-xml.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Same version as Tauri 2.13, so that a second copy of `windows` is not compiled.

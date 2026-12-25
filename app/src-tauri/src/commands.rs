@@ -9,7 +9,7 @@ use std::{
 
 use butterfile_core::{
     Auth, ConnectOptions, Connection, Entry, EntryKind, Error, Group, HostKey, Login, LoginPrompts,
-    LoginQuestion, OnConflict, Secret, Server, Settings, StoredHostKeys, child_path, join_remote, list_local,
+    LoginQuestion, OnConflict, S3, S3Options, Secret, Server, Settings, StoredHostKeys, child_path, join_remote, list_local,
     local_roots, new_id, private_keys, sort_key, typed_path,
 };
 use serde::{Deserialize, Serialize};
@@ -83,7 +83,10 @@ pub async fn save_server(app: State<'_, App>, form: ServerForm) -> Answer<Saved>
         let before = form.id.as_ref().and_then(|id| store.get().server(id).cloned());
         let id = form.id.unwrap_or_else(new_id);
         // A secret that belongs to another kind of login must not be used for the new one.
-        let same_login = before.is_some_and(|b| b.login == form.login);
+        let same_login = before.is_some_and(|b| match (&b.login, &form.login) {
+            (Login::S3 { .. }, Login::S3 { .. }) => b.user == form.user,
+            (old, new) => old == new,
+        });
         match form.secret.filter(|s| !s.is_empty()) {
             Some(secret) => vault.set(&id, Secret::new(secret))?,
             None if !same_login => vault.delete(&id)?,
@@ -338,11 +341,20 @@ pub async fn connect(handle: AppHandle, app: State<'_, App>, server: String) -> 
     let vault = app.vault.clone();
     let id = server.clone();
     let secret = blocking(move || vault.get(&id)).await?;
-    let auth = match &saved.login {
-        Login::Password => Auth::Password(
-            secret.ok_or_else(|| Failure::new("auth", "no password is saved for this server"))?,
-        ),
-        Login::Key { path } => Auth::KeyFile { path: expand_home(&handle, path), passphrase: secret },
+    let missing = |what| move || Failure::new("auth", format!("no {what} is saved for this server"));
+    let auth = match saved.login {
+        Login::S3 { region, bucket } => {
+            let secret = secret.ok_or_else(missing("secret key"))?;
+            let options = S3Options { endpoint: saved.host, region, bucket, key_id: saved.user, secret };
+            let s3 = S3::connect(options).await?;
+            let home = s3.home();
+            // There is no connection that stays open, so there is nothing to watch.
+            let session = Arc::new(Session { connection: None, storage: s3.into(), home: home.clone() });
+            app.sessions.lock().unwrap().entry(server).or_insert(session);
+            return Ok(home);
+        }
+        Login::Password => Auth::Password(secret.ok_or_else(missing("password"))?),
+        Login::Key { path } => Auth::KeyFile { path: expand_home(&handle, &path), passphrase: secret },
     };
     let options = ConnectOptions { host: saved.host, port: saved.port, user: saved.user, auth };
     let policy = StoredHostKeys::new(store, {
@@ -357,22 +369,22 @@ pub async fn connect(handle: AppHandle, app: State<'_, App>, server: String) -> 
     .await?;
     let sftp = connection.open_sftp().await?;
     let home = sftp.canonicalize(".").await?;
-    let session = Arc::new(Session { connection, sftp, home: home.clone() });
+    let watched = connection.clone();
+    let session = Arc::new(Session { connection: Some(connection), storage: sftp.into(), home: home.clone() });
     // A file window and the main window may connect again at the same time.
     let other = {
         let mut sessions = app.sessions.lock().unwrap();
-        let other = sessions.get(&server).filter(|s| !s.connection.is_closed()).cloned();
+        let other = sessions.get(&server).filter(|s| !s.is_closed()).cloned();
         if other.is_none() {
             sessions.insert(server.clone(), session.clone());
         }
         other
     };
     if let Some(other) = other {
-        let _ = session.connection.disconnect().await;
+        let _ = watched.disconnect().await;
         return Ok(other.home.clone());
     }
 
-    let watched = session.connection.clone();
     let weak = Arc::downgrade(&session);
     drop(session);
     tauri::async_runtime::spawn(async move {
@@ -392,8 +404,8 @@ pub async fn connect(handle: AppHandle, app: State<'_, App>, server: String) -> 
 #[tauri::command]
 pub async fn disconnect(app: State<'_, App>, server: String) -> Answer<()> {
     let session = app.sessions.lock().unwrap().remove(&server);
-    if let Some(session) = session {
-        let _ = session.connection.disconnect().await;
+    if let Some(connection) = session.as_ref().and_then(|s| s.connection.as_ref()) {
+        let _ = connection.disconnect().await;
     }
     Ok(())
 }
@@ -424,7 +436,7 @@ fn kind_code(kind: EntryKind) -> u8 {
 
 #[tauri::command]
 pub async fn list(app: State<'_, App>, server: String, path: String) -> Answer<Response> {
-    pack(app.session(&server)?.sftp.list(&path).await?, None)
+    pack(app.session(&server)?.storage.list(&path).await?, None)
 }
 
 #[tauri::command]
@@ -520,16 +532,16 @@ pub async fn move_entries(
     to: String,
     overwrite: Vec<String>,
 ) -> Answer<Moved> {
-    let sftp = app.session(&server)?.sftp.clone();
+    let storage = app.session(&server)?.storage.clone();
     let mut moved = Moved::default();
     // If the target cannot be listed, `rename` still refuses to overwrite.
     let there: HashMap<_, _> =
-        sftp.list(&to).await.unwrap_or_default().into_iter().map(|e| (e.name, e.kind)).collect();
+        storage.list(&to).await.unwrap_or_default().into_iter().map(|e| (e.name, e.kind)).collect();
     for name in names.iter().filter(|name| !overwrite.contains(name)) {
         let Some(kind) = there.get(name) else {
             continue;
         };
-        let folder = *kind == EntryKind::Dir || sftp.kind(&child_path(&from, name)?).await? == EntryKind::Dir;
+        let folder = *kind == EntryKind::Dir || storage.kind(&child_path(&from, name)?).await? == EntryKind::Dir;
         if folder { &mut moved.blocked } else { &mut moved.conflicts }.push(name.clone());
     }
     if !moved.conflicts.is_empty() || !moved.blocked.is_empty() {
@@ -538,7 +550,7 @@ pub async fn move_entries(
     for name in names {
         let (old, new) = (child_path(&from, &name)?, child_path(&to, &name)?);
         let result =
-            if overwrite.contains(&name) { sftp.replace(&old, &new).await } else { sftp.rename(&old, &new).await };
+            if overwrite.contains(&name) { storage.replace(&old, &new).await } else { storage.rename(&old, &new).await };
         match result {
             Ok(()) => moved.names.push(name),
             Err(error) => {
@@ -552,12 +564,12 @@ pub async fn move_entries(
 
 #[tauri::command]
 pub async fn create_folder(app: State<'_, App>, server: String, path: String, name: String) -> Answer<()> {
-    Ok(app.session(&server)?.sftp.create_dir(&child_path(&path, &name)?).await?)
+    Ok(app.session(&server)?.storage.create_dir(&child_path(&path, &name)?).await?)
 }
 
 #[tauri::command]
 pub async fn create_file(app: State<'_, App>, server: String, path: String, name: String) -> Answer<()> {
-    Ok(app.session(&server)?.sftp.create_file(&child_path(&path, &name)?).await?)
+    Ok(app.session(&server)?.storage.create_file(&child_path(&path, &name)?).await?)
 }
 
 /// Where a path that the user typed leads.
@@ -572,7 +584,7 @@ pub struct Found {
 pub async fn find_path(app: State<'_, App>, server: String, open: String, typed: String) -> Answer<Found> {
     let session = app.session(&server)?;
     let path = typed_path(&typed, &open, &session.home);
-    let folder = session.sftp.stat(&path).await?.kind == EntryKind::Dir;
+    let folder = session.storage.stat(&path).await?.kind == EntryKind::Dir;
     Ok(Found { path, folder })
 }
 
@@ -587,7 +599,7 @@ pub async fn read_permissions(
     path: String,
     names: Vec<String>,
 ) -> Answer<Vec<u32>> {
-    Ok(app.session(&server)?.sftp.modes(&child_paths(&path, &names)?).await?)
+    Ok(app.session(&server)?.storage.modes(&child_paths(&path, &names)?).await?)
 }
 
 #[derive(Serialize)]
@@ -607,8 +619,8 @@ pub async fn change_permissions(
     set: u32,
     clear: u32,
 ) -> Answer<Changed> {
-    let sftp = app.session(&server)?.sftp.clone();
-    let (count, error) = sftp.change_modes(&child_paths(&path, &names)?, set, clear).await;
+    let storage = app.session(&server)?.storage.clone();
+    let (count, error) = storage.change_modes(&child_paths(&path, &names)?, set, clear).await;
     Ok(Changed { count, failure: error.map(Failure::from) })
 }
 
@@ -620,7 +632,7 @@ pub async fn rename_entry(
     from: String,
     to: String,
 ) -> Answer<()> {
-    Ok(app.session(&server)?.sftp.rename(&child_path(&path, &from)?, &child_path(&path, &to)?).await?)
+    Ok(app.session(&server)?.storage.rename(&child_path(&path, &from)?, &child_path(&path, &to)?).await?)
 }
 
 /// Deletes for good; the UI has already asked. Returns `false` if the user stopped it. `progress`
@@ -640,7 +652,7 @@ pub async fn remove_entries(
 
     let mut latest = (0, 0);
     let mut sent: Option<Instant> = None;
-    let work = session.sftp.remove(&paths, |done, total| {
+    let work = session.storage.remove(&paths, |done, total| {
         latest = (done, total);
         if sent.is_none_or(|at| at.elapsed() >= Duration::from_millis(50)) {
             sent = Some(Instant::now());
@@ -664,8 +676,8 @@ pub fn stop_removal(app: State<'_, App>) {
 
 #[tauri::command]
 pub async fn upload(app: State<'_, App>, server: String, paths: Vec<PathBuf>, to: String) -> Answer<u64> {
-    let sftp = app.session(&server)?.sftp.clone();
-    Ok(app.transfers.upload(sftp, &server, paths, &to))
+    let storage = app.session(&server)?.storage.clone();
+    Ok(app.transfers.upload(storage, &server, paths, &to))
 }
 
 #[tauri::command]
@@ -676,9 +688,9 @@ pub async fn download(
     names: Vec<String>,
     to: PathBuf,
 ) -> Answer<u64> {
-    let sftp = app.session(&server)?.sftp.clone();
+    let storage = app.session(&server)?.storage.clone();
     let sources = names.iter().map(|name| join_remote(&from, name)).collect();
-    Ok(app.transfers.download(sftp, &server, sources, to))
+    Ok(app.transfers.download(storage, &server, sources, to))
 }
 
 #[derive(Deserialize)]
@@ -703,8 +715,8 @@ pub fn steer_transfer(app: State<'_, App>, id: u64, action: Steer) {
 #[tauri::command]
 pub async fn retry_transfer(app: State<'_, App>, id: u64, on_conflict: Option<OnConflict>) -> Answer<()> {
     if let Some(server) = app.transfers.server_of(id) {
-        let sftp = app.session(&server)?.sftp.clone();
-        app.transfers.retry(id, sftp, on_conflict);
+        let storage = app.session(&server)?.storage.clone();
+        app.transfers.retry(id, storage, on_conflict);
     }
     Ok(())
 }

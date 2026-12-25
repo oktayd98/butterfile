@@ -71,7 +71,7 @@
   {const tabs = $derived(store.tabs.filter((t) => t.server === server.id).length)}
   <div class="row">
     <button class={["h server", { known: state, current: store.tab?.server === server.id }]} style:--tint={tint}
-      title="{server.user}@{server.host}" onclick={(e) => !dragged && (mod(e) ? store.newTab(server.id) : store.openServer(server.id))}
+      title={server.login.kind === "s3" ? [server.host || "Amazon S3", server.login.bucket].filter(Boolean).join(", ") : `${server.user}@${server.host}`} onclick={(e) => !dragged && (mod(e) ? store.newTab(server.id) : store.openServer(server.id))}
       oncontextmenu={(e) => openMenu(e, { server })}
       onpointerdown={(e) => down(e, server, group)} onpointermove={moved} onpointerup={released} onpointercancel={end}>
       <span class="name">{server.name}</span>

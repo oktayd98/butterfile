@@ -4,7 +4,9 @@
   import Icon from "./Icon.svelte";
   import Transfers from "./Transfers.svelte";
 
-  const showing = $derived(store.panel && store.view === "terminal");
+  const s3 = $derived(store.isS3(store.tab?.server));
+  const view = $derived(s3 ? "transfers" : store.view);
+  const showing = $derived(store.panel && view === "terminal");
   // xterm and the shell load when the terminal is first shown in a tab, then live until the tab
   // closes.
   const opened = new SvelteSet<number>();
@@ -25,8 +27,8 @@
   <div class="grip" onpointerdown={(e) => { from = { y: e.clientY, height }; e.currentTarget.setPointerCapture(e.pointerId); }}
     onpointermove={resize} onpointerup={() => (from = null)} onpointercancel={() => (from = null)}></div>
   <div class="tabs">
-    <button class={{ on: store.view === "terminal" }} onclick={() => (store.view = "terminal")}>Terminal</button>
-    <button class={{ on: store.view === "transfers" }} onclick={() => (store.view = "transfers")}>Transfers{store.active ? ` (${store.active})` : ""}</button>
+    {#if !s3}<button class={{ on: view === "terminal" }} onclick={() => (store.view = "terminal")}>Terminal</button>{/if}
+    <button class={{ on: view === "transfers" }} onclick={() => (store.view = "transfers")}>Transfers{store.active ? ` (${store.active})` : ""}</button>
     <button class="h close" onclick={() => (store.panel = false)} aria-label="Close panel"><Icon name="close" size={14} /></button>
   </div>
   <div class="body">
@@ -35,7 +37,7 @@
         <Terminal {tab} visible={showing && store.tab === tab} />
       {/await}
     {/each}
-    {#if store.view === "transfers"}<Transfers />{/if}
+    {#if view === "transfers"}<Transfers />{/if}
   </div>
 </section>
 

@@ -529,6 +529,9 @@ class Store {
 
   // --- Changing files on the server ---
 
+  /** S3 has no terminal and no permissions. */
+  isS3 = (server: string | undefined) => this.servers.get(server ?? "")?.server.login.kind === "s3";
+
   /** A new folder, or with `isDir` false a new empty file. */
   askNew(tab: Tab, isDir: boolean) {
     if (this.online && !tab.error) this.naming = { tab, path: tab.path, old: null, isDir };
@@ -536,7 +539,7 @@ class Store {
 
   askPermissions(tab: Tab) {
     const items = tab.selectedItems();
-    if (!this.online || !items.length) return;
+    if (!this.online || this.isS3(tab.server) || !items.length) return;
     const folders = items.filter((i) => tab.data.kinds[i] === DIR).length;
     this.permitting = { tab, path: tab.path, names: tab.selectedNames(), folders };
   }
@@ -555,6 +558,7 @@ class Store {
   askRename(tab: Tab) {
     const [i, ...more] = tab.selectedItems();
     if (!this.online || i === undefined || more.length) return;
+    if (this.isS3(tab.server) && tab.data.kinds[i] === DIR) return this.say("Folders on S3 cannot be renamed yet.");
     this.naming = { tab, path: tab.path, old: tab.data.names[i], isDir: tab.data.kinds[i] === DIR };
   }
 

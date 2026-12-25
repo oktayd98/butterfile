@@ -8,7 +8,7 @@ use std::{
 };
 
 use butterfile_core::{
-    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp, child_path, typed_path,
+    Auth, ConnectOptions, Connection, EntryKind, Error, MemoryHostKeys, Secret, Sftp, Storage, child_path, typed_path,
 };
 use butterfile_test_server::{Files, Options, TestServer, USER, generated, random_host_key};
 
@@ -104,7 +104,7 @@ async fn uploads_and_downloads_without_corruption() {
     assert!(server.files.read_all("/incoming/upload ü.bin").unwrap() == content);
 
     let back = temp.0.join("download.bin");
-    sftp.download("/incoming/upload ü.bin", &back, false, |_| {}).await.unwrap();
+    Storage::from(sftp.clone()).download("/incoming/upload ü.bin", &back, false, |_| {}).await.unwrap();
     assert!(std::fs::read(&back).unwrap() == content);
 
     let empty = temp.0.join("empty ş.txt");
@@ -125,7 +125,7 @@ async fn never_overwrites_without_permission() {
     assert!(matches!(upload, Err(Error::AlreadyExists(_))));
     assert_eq!(server.files.read_all("/site/index.html").unwrap(), original);
 
-    let download = sftp.download("/site/index.html", &local, false, |_| {}).await;
+    let download = Storage::from(sftp.clone()).download("/site/index.html", &local, false, |_| {}).await;
     assert!(matches!(download, Err(Error::AlreadyExists(_))));
     assert_eq!(std::fs::read(&local).unwrap(), b"local");
 
@@ -141,7 +141,7 @@ async fn failed_download_leaves_nothing_behind() {
     let server = TestServer::start(Files::sample()).await.unwrap();
     let (_connection, sftp) = connect(&server).await;
     let temp = TempDir::new();
-    let result = sftp.download("/site/missing.bin", &temp.0.join("missing.bin"), false, |_| {}).await;
+    let result = Storage::from(sftp.clone()).download("/site/missing.bin", &temp.0.join("missing.bin"), false, |_| {}).await;
     assert!(matches!(result, Err(Error::NotFound(_))));
     assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 0);
 }
@@ -359,15 +359,15 @@ async fn reads_and_writes_whole_files() {
 
     let long = vec![b'x'; 700_000];
     sftp.write("/site/note.txt", &long).await.unwrap();
-    assert_eq!(sftp.read("/site/note.txt", 700_000).await.unwrap(), long);
-    assert!(matches!(sftp.read("/site/note.txt", 699_999).await, Err(Error::TooLarge(0))));
+    assert_eq!(Storage::from(sftp.clone()).read("/site/note.txt", 700_000).await.unwrap(), long);
+    assert!(matches!(Storage::from(sftp.clone()).read("/site/note.txt", 699_999).await, Err(Error::TooLarge(0))));
 
     // Nothing of the longer content is left.
     sftp.write("/site/note.txt", "kısa".as_bytes()).await.unwrap();
-    assert_eq!(sftp.read("/site/note.txt", 100).await.unwrap(), "kısa".as_bytes());
+    assert_eq!(Storage::from(sftp.clone()).read("/site/note.txt", 100).await.unwrap(), "kısa".as_bytes());
     sftp.write("/site/note.txt", b"").await.unwrap();
-    assert!(sftp.read("/site/note.txt", 100).await.unwrap().is_empty());
-    assert!(matches!(sftp.read("/site/none", 100).await, Err(Error::NotFound(_))));
+    assert!(Storage::from(sftp.clone()).read("/site/note.txt", 100).await.unwrap().is_empty());
+    assert!(matches!(Storage::from(sftp.clone()).read("/site/none", 100).await, Err(Error::NotFound(_))));
 }
 
 #[tokio::test]

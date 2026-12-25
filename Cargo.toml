@@ -27,6 +27,11 @@ keyring = "4.2"
 bytes = "1"
 thiserror = "2"
 rand = "0.10"
+# These four are what Tauri's updater and russh use already.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ring = "0.17"
+quick-xml = "0.42"
 
 # Keep tests and `cargo tauri dev` from running encryption as unoptimized code.
 [profile.dev.package."*"]

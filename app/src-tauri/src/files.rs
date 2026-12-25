@@ -147,7 +147,7 @@ pub async fn open_file(
     path: String,
     link: bool,
 ) -> Answer<bool> {
-    if link && app.session(&server)?.sftp.stat(&path).await?.kind == EntryKind::Dir {
+    if link && app.session(&server)?.storage.stat(&path).await?.kind == EntryKind::Dir {
         return Ok(false);
     }
     let label = {
@@ -205,7 +205,7 @@ pub fn file_info(window: WebviewWindow, app: State<'_, App>, files: State<'_, Fi
 #[tauri::command]
 pub async fn file_size(window: WebviewWindow, handle: AppHandle, files: State<'_, Files>) -> Answer<u64> {
     let file = files.get(window.label())?;
-    let entry = session(&handle, &file.server).await?.sftp.stat(&file.path).await?;
+    let entry = session(&handle, &file.server).await?.storage.stat(&file.path).await?;
     if entry.kind != EntryKind::File {
         return Err(Error::NotAFile(file.path.clone()).into());
     }
@@ -219,13 +219,13 @@ pub async fn file_size(window: WebviewWindow, handle: AppHandle, files: State<'_
 #[tauri::command]
 pub async fn read_file(window: WebviewWindow, handle: AppHandle, files: State<'_, Files>) -> Answer<ipc::Response> {
     let file = files.get(window.label())?;
-    let sftp = session(&handle, &file.server).await?.sftp.clone();
-    let entry = sftp.stat(&file.path).await?;
+    let storage = session(&handle, &file.server).await?.storage.clone();
+    let entry = storage.stat(&file.path).await?;
     // Reading a device or a pipe may never end.
     if entry.kind != EntryKind::File {
         return Err(Error::NotAFile(file.path.clone()).into());
     }
-    let content = sftp.read(&file.path, TEXT_LIMIT).await?;
+    let content = storage.read(&file.path, TEXT_LIMIT).await?;
     *file.stamp.lock().unwrap() = Some(stamp(&entry));
     Ok(ipc::Response::new(content))
 }
@@ -252,10 +252,10 @@ pub async fn write_file(
             serde_json::from_value(value.clone()).map_err(|e| Failure::new("failed", e.to_string()))?
         }
     };
-    let sftp = session(&handle, &file.server).await?.sftp.clone();
+    let storage = session(&handle, &file.server).await?.storage.clone();
     let before = *file.stamp.lock().unwrap();
     if let (Some(before), false) = (before, request.headers().contains_key("overwrite")) {
-        match sftp.stat(&file.path).await {
+        match storage.stat(&file.path).await {
             Ok(now) if stamp(&now) == before => {}
             Ok(_) => {
                 return Err(Failure::new("changed", "the file has changed on the server"));
@@ -267,8 +267,8 @@ pub async fn write_file(
         }
     }
     *file.stamp.lock().unwrap() = None;
-    sftp.write(&file.path, &content).await?;
-    *file.stamp.lock().unwrap() = sftp.stat(&file.path).await.ok().map(|now| stamp(&now));
+    storage.write(&file.path, &content).await?;
+    *file.stamp.lock().unwrap() = storage.stat(&file.path).await.ok().map(|now| stamp(&now));
     let _ = handle.emit_to("main", "saved", Saved { server: file.server.clone(), path: file.path.clone() });
     Ok(())
 }
@@ -408,9 +408,9 @@ async fn read_piece(app: &AppHandle, label: &str, range: Option<(u64, Option<u64
     let mut source = match stream.take() {
         Some(source) => source,
         None => {
-            let sftp = session(app, &file.server).await?.sftp.clone();
-            let size = sftp.stat(&file.path).await?.size;
-            Stream { file: sftp.open_read(&file.path).await?, at: 0, size }
+            let storage = session(app, &file.server).await?.storage.clone();
+            let size = storage.stat(&file.path).await?.size;
+            Stream { file: storage.open_read(&file.path).await?, at: 0, size }
         }
     };
     let size = source.size;

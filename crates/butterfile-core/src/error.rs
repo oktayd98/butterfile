@@ -47,6 +47,12 @@ pub enum Error {
     TerminalDenied,
     #[error("settings file: {0}")]
     Settings(String),
+    #[error("{0}")]
+    S3(String),
+    #[error("the access key was refused: {0}")]
+    AccessKey(&'static str),
+    #[error("{0}")]
+    Unsupported(&'static str),
     #[error("password vault: {0}")]
     Vault(String),
 }

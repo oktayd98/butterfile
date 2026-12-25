@@ -442,9 +442,13 @@ dependencies = [
  "bytes",
  "futures-util",
  "keyring",
+ "quick-xml",
  "rand",
+ "reqwest",
+ "ring",
  "russh",
  "russh-sftp",
+ "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -474,6 +478,7 @@ name = "butterfile-test-server"
 version = "0.0.1"
 dependencies = [
  "rand",
+ "ring",
  "russh",
  "russh-sftp",
  "tokio",

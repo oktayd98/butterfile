@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use butterfile_core::Terminal;
+use butterfile_core::{Error, Terminal};
 use tauri::{
     AppHandle, Manager, State,
     ipc::{Channel, InvokeResponseBody},
@@ -32,7 +32,8 @@ pub async fn open_terminal(
     output: Channel<InvokeResponseBody>,
 ) -> Answer<u64> {
     let session = app.session(&server)?;
-    let (shell, mut from_shell) = session.connection.open_terminal(columns, rows).await?;
+    let connection = session.connection.as_ref().ok_or(Error::TerminalDenied)?;
+    let (shell, mut from_shell) = connection.open_terminal(columns, rows).await?;
     let id = app.next();
     let terminal =
         Arc::new(OpenTerminal { shell, undrawn: AtomicUsize::new(0), drawn: Notify::new() });

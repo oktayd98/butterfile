@@ -15,11 +15,16 @@
   const first = server;
   /** Values of the lists that are not a group id or a path. */
   const [NONE, NEW] = ["", "new"];
+  const s3 = first?.login.kind === "s3" ? first.login : null;
+  /** `s3`: another service than Amazon's, which needs an address. */
+  let type = $state<"sftp" | "amazon" | "s3">(!s3 ? "sftp" : first?.host ? "s3" : "amazon");
+  let region = $state(s3?.region ?? "");
+  let bucket = $state(s3?.bucket ?? "");
   let host = $state(first?.host ?? "");
-  let port = $state(String(first?.port ?? 22));
-  let name = $state(first && first.name !== first.host ? first.name : "");
+  let port = $state(String(s3 ? 22 : first?.port ?? 22));
+  let name = $state(first && first.name !== first.host && first.name !== s3?.bucket ? first.name : "");
   let user = $state(first?.user ?? "");
-  let kind = $state(first?.login.kind ?? "key");
+  let kind = $state<"key" | "password">(first?.login.kind === "password" ? "password" : "key");
   let keyPath = $state(first?.login.kind === "key" ? first.login.path : "");
   let secret = $state("");
   // svelte-ignore state_referenced_locally
@@ -41,6 +46,7 @@
 
   /** Spreads a pasted "ssh me@example.com -p 2222" over the fields it belongs to. */
   function split() {
+    if (type !== "sftp") return;
     const parts = parseAddress(host);
     host = parts.host;
     if (parts.port) port = String(parts.port);
@@ -53,20 +59,36 @@
     keyPath = typing ? "" : event.currentTarget.value;
   }
 
+  const shownName = () => name.trim() || (type === "sftp" ? host.trim() : bucket.trim() || (type === "s3" && host.trim()) || "Amazon S3");
+
   function problem(): { text: string; field: string } | null {
     const number = Number(port);
-    const shown = name.trim() || host.trim();
+    const shown = shownName();
+    if (type === "sftp") {
+      const wrong = problemOfServer(number);
+      if (wrong) return wrong;
+    } else {
+      if (type === "s3" && !host.trim()) return { field: "host", text: "Enter the address of the service." };
+      if (/[\s/]/.test(bucket.trim())) return { field: "bucket", text: "Enter only the name of the bucket." };
+      if (/[^a-z0-9-]/i.test(region.trim())) return { field: "region", text: "The region is a code such as eu-central-1." };
+      if (!user.trim()) return { field: "user", text: "Enter the access key ID." };
+      if (!secret && !(s3 && user.trim() === first?.user)) return { field: "password", text: "Enter the secret access key." };
+    }
+    for (const { server: other } of store.servers.values()) {
+      if (other.id !== first?.id && other.name === shown) return { field: "name", text: `There is already a server named "${shown}".` };
+    }
+    if (group === NEW && !newName.trim()) return { field: "group", text: "Enter a name for the new group." };
+    if (group === NEW && store.groupNamed(newName.trim())) return { field: "group", text: `There is already a group named "${newName.trim()}".` };
+    return null;
+  }
+
+  function problemOfServer(number: number): { text: string; field: string } | null {
     if (!host.trim()) return { field: "host", text: "Enter the server address." };
     if (/[\s/@]/.test(host.trim())) return { field: "host", text: "The address is only a server name or an IP, such as example.com." };
     if (!Number.isInteger(number) || number < 1 || number > 65535) return { field: "port", text: "The port must be between 1 and 65535." };
     if (!user.trim()) return { field: "user", text: "Enter the user name." };
     if (kind === "key" && !keyPath.trim()) return { field: "key", text: "Enter the path of the key file." };
     if (kind === "password" && !secret && first?.login.kind !== "password") return { field: "password", text: "Enter the password." };
-    for (const { server: other } of store.servers.values()) {
-      if (other.id !== first?.id && other.name === shown) return { field: "name", text: `There is already a server named "${shown}".` };
-    }
-    if (group === NEW && !newName.trim()) return { field: "group", text: "Enter a name for the new group." };
-    if (group === NEW && store.groupNamed(newName.trim())) return { field: "group", text: `There is already a group named "${newName.trim()}".` };
     return null;
   }
 
@@ -78,8 +100,8 @@
     saving = true;
     try {
       await store.save({
-        id: first?.id ?? null, name: name.trim() || host.trim(), host: host.trim(), port: Number(port), user: user.trim(),
-        login: kind === "key" ? { kind, path: keyPath.trim() } : { kind: "password" },
+        id: first?.id ?? null, name: shownName(), host: type === "amazon" ? "" : host.trim(), port: type === "sftp" ? Number(port) : 443, user: user.trim(),
+        login: type !== "sftp" ? { kind: "s3", region: region.trim(), bucket: bucket.trim() } : kind === "key" ? { kind, path: keyPath.trim() } : { kind: "password" },
         secret: secret || null, group: group === NEW ? null : group || null, newGroup: group === NEW ? { name: newName.trim(), color: newColor } : null,
       }, connect);
     } catch (e) {
@@ -95,6 +117,14 @@
 <Modal width={468} label={first ? "Edit server" : "Add server"} onclose={() => (store.dialog = null)}>
   <form onsubmit={(e) => { e.preventDefault(); void save(true); }} oninput={() => (error = null)} autocomplete="off">
     <h2>{first ? "Edit server" : "Add server"}</h2>
+    <label>Type
+      <select id="server-type" bind:value={type} onchange={() => { secret = ""; error = null; }}>
+        <option value="sftp">SFTP server</option>
+        <option value="amazon">Amazon S3</option>
+        <option value="s3">Other S3 service</option>
+      </select>
+    </label>
+    {#if type === "sftp"}
     <div class="field">
       <div class="two">
         <!-- svelte-ignore a11y_autofocus -->
@@ -137,6 +167,34 @@
     {:else}
       <div class="field">
         <label>Password<input id="server-password" type="password" bind:value={secret} autocomplete="new-password" placeholder={first?.login.kind === "password" ? "Leave empty to keep it" : ""} aria-invalid={error?.field === "password"} /></label>
+        {@render wrong("password")}
+        <small>Kept in the secure vault of the operating system.</small>
+      </div>
+    {/if}
+    {:else}
+      {#if type === "s3"}
+        <div class="field">
+          <label>Service address<input id="server-host" bind:value={host} placeholder="https://s3.example.com" spellcheck="false" aria-invalid={error?.field === "host"} /></label>
+          {@render wrong("host")}
+        </div>
+      {/if}
+      <div class="field">
+        <div class="two">
+          <label class="grow">Bucket<input id="server-bucket" bind:value={bucket} placeholder="All buckets if left empty" spellcheck="false" aria-invalid={error?.field === "bucket"} /></label>
+          <label class="grow">Region (optional)<input id="server-region" bind:value={region} placeholder={type === "amazon" ? "Found automatically" : "us-east-1 if left empty"} spellcheck="false" aria-invalid={error?.field === "region"} /></label>
+        </div>
+        {@render wrong("bucket")}{@render wrong("region")}
+      </div>
+      <div class="field">
+        <label>Name in the list<input id="server-name" bind:value={name} placeholder="The bucket if left empty" aria-invalid={error?.field === "name"} /></label>
+        {@render wrong("name")}
+      </div>
+      <div class="field">
+        <label>Access key ID<input id="server-user" bind:value={user} spellcheck="false" aria-invalid={error?.field === "user"} /></label>
+        {@render wrong("user")}
+      </div>
+      <div class="field">
+        <label>Secret access key<input id="server-password" type="password" bind:value={secret} autocomplete="new-password" placeholder={s3 ? "Leave empty to keep it" : ""} aria-invalid={error?.field === "password"} /></label>
         {@render wrong("password")}
         <small>Kept in the secure vault of the operating system.</small>
       </div>
