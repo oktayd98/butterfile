@@ -1,6 +1,6 @@
 /*
- * The look of the app, for the demos. The colors are the app's own, from app/src/app.css.
- * They follow the theme of the page.
+ * The look of the app, for the demos. The colors are the app's own, from app/src/app.css, with four
+ * light ones slightly darker for small text. They follow the theme of the page.
  */
 .app-ui {
   --bg: #1e1f23;
@@ -58,19 +58,19 @@
   --text: #3a3d45;
   --soft: #4d5059;
   --mute: #5c606b;
-  --dim: #7d818c;
+  --dim: #6d717c;
   --danger: #b3261e;
   --warn: #a86f00;
-  --good: #1f8a4c;
+  --good: #1f7a45;
   --shade: rgb(0 0 0 / 0.04);
   --veil: rgb(40 43 52 / 0.38);
   --panel: #fafafb;
   --file: #bcc1cc;
   --file-fold: #868c9a;
-  --code-comment: #6b7a68;
+  --code-comment: #5f6d5c;
   --code-string: #53641f;
   --code-word: #7d4fae;
-  --code-value: #a95206;
+  --code-value: #9a4c05;
 
   color-scheme: light;
 }

@@ -1,0 +1,77 @@
+---
+import { repository } from '../config';
+import Logo from './Logo.astro';
+
+const links = [
+  { name: 'GitHub', address: repository },
+  { name: 'Release notes', address: `${repository}/releases` },
+  { name: 'Report a problem', address: `${repository}/issues` },
+  { name: 'License', address: `${repository}/blob/master/LICENSE` },
+];
+---
+
+<footer>
+  <div class="wrap">
+    <a class="name" href="#top">
+      <Logo size={26} />
+      Butterfile
+    </a>
+    <nav aria-label="Links">
+      {links.map(({ name, address }) => (
+        <a href={address}>{name}</a>
+      ))}
+    </nav>
+  </div>
+</footer>
+
+<style>
+  footer {
+    border-top: 1px solid var(--rule);
+  }
+
+  .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
+    min-height: 96px;
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-decoration: none;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 28px;
+  }
+
+  nav a {
+    padding: 6px 0;
+    color: var(--text);
+    font-size: 15px;
+    text-decoration: none;
+  }
+
+  nav a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
+  @media (max-width: 720px) {
+    .wrap {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 28px 0;
+    }
+  }
+</style>

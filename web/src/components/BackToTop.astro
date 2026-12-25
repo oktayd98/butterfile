@@ -1,0 +1,58 @@
+---
+import Icon from '../demo/Icon.svelte';
+---
+
+<button type="button" id="back-to-top" aria-label="Back to top" title="Back to top">
+  <Icon name="up" size={20} />
+</button>
+
+<script>
+  const button = document.getElementById('back-to-top')!;
+  const follow = () => button.classList.toggle('shown', scrollY > 500);
+
+  addEventListener('scroll', follow, { passive: true });
+  follow();
+  // global.css decides whether the page glides or jumps.
+  button.addEventListener('click', () => scrollTo({ top: 0 }));
+</script>
+
+<style>
+  button {
+    position: fixed;
+    right: 28px;
+    bottom: 28px;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--mute);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: 0 10px 28px -8px rgb(0 0 0 / 0.45);
+    opacity: 0;
+    visibility: hidden;
+    cursor: pointer;
+    transition:
+      opacity 0.2s,
+      visibility 0.2s;
+  }
+
+  button.shown {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  button:hover {
+    border-color: var(--ink);
+  }
+
+  @media (max-width: 720px) {
+    button {
+      right: 16px;
+      bottom: 16px;
+    }
+  }
+</style>

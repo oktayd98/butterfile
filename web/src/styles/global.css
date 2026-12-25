@@ -8,11 +8,8 @@
   --mute: #9296a1;
   --gold: #f0b43c;
   --gold-light: #ffd668;
-  --gold-dark: #b9852a;
   --link: #f7c65b;
   --on-gold: #1b1608;
-  --plate: #26282e;
-  --plate-fold: #3b3e46;
 
   color-scheme: dark;
   scroll-behavior: smooth;
@@ -26,10 +23,8 @@
   --rule: #dedfe4;
   --ink: #17181c;
   --text: #43464f;
-  --mute: #686c78;
-  --link: #85590c;
-  --plate: #e4e5ea;
-  --plate-fold: #c4c7d0;
+  --mute: #656976;
+  --link: #7d530a;
 
   color-scheme: light;
 }
@@ -147,70 +142,21 @@ html[data-system='mac'] .for-mac.button {
 }
 
 .button.small {
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 16px;
   font-size: 15px;
 }
 
-/* A sheet of paper with a folded corner that shows behind a panel, as in the logo. */
-.plate {
-  position: relative;
-  isolation: isolate;
-}
-
-.plate::before,
-.plate::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-}
-
-.plate::before {
-  inset: -12px -12px 40px 40px;
-  border-radius: 10px;
-  background: var(--plate);
-  clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 0 100%);
-}
-
-.plate::after {
-  top: -12px;
-  right: -12px;
-  width: 30px;
-  height: 30px;
-  border-radius: 0 0 0 7px;
-  background: var(--plate-fold);
-  clip-path: polygon(0 0, 100% 100%, 0 100%);
-}
-
-.plate.gold {
-  --plate: var(--gold);
-  --plate-fold: var(--gold-dark);
-}
-
-.panel {
-  overflow: hidden;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px var(--rule);
-}
-
-/* Rows of facts between thin lines. */
-.facts {
-  border-top: 1px solid var(--rule);
-}
-
-.facts > div {
+/* Text beside a picture of the app. */
+.beside {
   display: grid;
-  grid-template-columns: minmax(110px, 0.7fr) 1.6fr;
-  gap: 24px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--rule);
-  font-size: 16px;
-  line-height: 1.5;
+  grid-template-columns: 1fr 1.08fr;
+  align-items: start;
+  gap: 88px;
 }
 
-.facts dt {
-  color: var(--ink);
-  font-weight: 500;
+.beside > :first-child > h2 + * {
+  margin-top: 20px;
 }
 
 @media (max-width: 720px) {
@@ -219,17 +165,10 @@ html[data-system='mac'] .for-mac.button {
   }
 }
 
-@media (max-width: 480px) {
-  .plate::before {
-    inset: -8px -8px 40px 40px;
-    clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
-  }
-
-  .plate::after {
-    top: -8px;
-    right: -8px;
-    width: 22px;
-    height: 22px;
+@media (max-width: 1000px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 48px;
   }
 }
 

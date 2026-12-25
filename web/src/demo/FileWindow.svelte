@@ -8,13 +8,15 @@
   interface Props {
     file: File;
     path: string;
+    /** Text that is typed but not saved yet, when the window opens. */
+    draft?: string;
     onsave?: (text: string) => void;
     /** Without it the window has no working close button. */
     onclose?: () => void;
   }
 
-  let { file, path, onsave, onclose }: Props = $props();
-  let text = $state(untrack(() => file.text ?? ''));
+  let { file, path, draft, onsave, onclose }: Props = $props();
+  let text = $state(untrack(() => draft ?? file.text ?? ''));
   const dirty = $derived(file.text !== undefined && text !== file.text);
   const lines = $derived(text.split('\n').length);
 
@@ -148,7 +150,6 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    overscroll-behavior: contain;
   }
   .numbers,
   pre,

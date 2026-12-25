@@ -1,0 +1,151 @@
+---
+import '../demo/demo.css';
+import Section from './Section.astro';
+
+const abilities = [
+  ['Browse, upload, download, delete', 'Yes', 'Yes'],
+  ['Open and edit files', 'Yes', 'Yes'],
+  ['Rename files', 'Yes', 'Yes'],
+  ['Rename folders', 'Yes', 'Not yet'],
+  ['Terminal, permissions', 'Yes', 'S3 has none'],
+];
+---
+
+<Section id="servers" band>
+  <div class="beside">
+    <div>
+      <h2>Servers and S3 buckets in the same list</h2>
+      <p>
+        Add a server by its address, or a bucket with an access key. You open both the same way, and
+        copy files to and from them the same way.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col">SFTP</th>
+            <th scope="col">Amazon S3</th>
+          </tr>
+        </thead>
+        <tbody>
+          {abilities.map(([ability, ...answers]) => (
+            <tr>
+              <th scope="row">{ability}</th>
+              {answers.map((answer) => (
+                <td class:list={{ no: answer !== 'Yes' }}>{answer}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    {/* A picture of the dialog. It takes no input, so nobody types a real key into it. */}
+    <div class="app-ui" role="img" aria-label="The Add server window, filled in for an S3 bucket">
+      <div class="dialog" inert>
+        <h3>Add server</h3>
+        <label>
+          Type{' '}
+          <select>
+            <option>Amazon S3</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label>
+            Bucket <input value="shop-media" />
+          </label>
+          <label>
+            Region (optional) <input placeholder="Found automatically" />
+          </label>
+        </div>
+        <label>
+          Name in the list <input value="Shop photos" />
+        </label>
+        <label>
+          Access key ID <input value="AKIAIOSFODNN7EXAMPLE" />
+        </label>
+        <label>
+          Secret access key <input value="•••••••••••••••••" />
+          <small>Kept in the secure vault of the operating system.</small>
+        </label>
+        <label>
+          Group (optional){' '}
+          <select>
+            <option>Storage</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button type="button" class="secondary">
+            Save
+          </button>
+          <button type="button" class="primary">
+            Save and connect
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</Section>
+
+<style>
+  table {
+    width: 100%;
+    margin-top: 20px;
+    border-collapse: collapse;
+    font-size: 16px;
+  }
+
+  th,
+  td {
+    padding: 12px 12px 12px 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    font-weight: 400;
+  }
+
+  thead :is(th, td) {
+    color: var(--mute);
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  tbody th {
+    width: 46%;
+    color: var(--ink);
+  }
+
+  .no {
+    color: var(--mute);
+  }
+
+  .app-ui {
+    border-radius: 10px;
+    background: var(--bar);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  .dialog {
+    display: grid;
+    gap: 14px;
+  }
+
+  .dialog h3,
+  .dialog .actions {
+    margin: 0;
+  }
+
+  label {
+    display: grid;
+    gap: 5px;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  small {
+    color: var(--soft);
+    font-size: 12px;
+  }
+</style>

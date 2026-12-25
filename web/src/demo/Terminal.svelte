@@ -52,7 +52,6 @@
     height: 100%;
     padding: 4px 18px 12px;
     overflow-y: auto;
-    overscroll-behavior: contain;
     cursor: text;
   }
   .terminal,

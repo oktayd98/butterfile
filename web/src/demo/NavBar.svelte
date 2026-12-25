@@ -2,7 +2,7 @@
   import type { DemoApp } from './app.svelte';
   import Icon from './Icon.svelte';
 
-  let { app, simple = false }: { app: DemoApp; simple?: boolean } = $props();
+  let { app }: { app: DemoApp } = $props();
   const tab = $derived(app.tab);
   const s3 = $derived(tab.server.kind === 's3');
   const crumbs = $derived([
@@ -34,33 +34,31 @@
       <button class={{ here: i === crumbs.length - 1 }} onclick={() => app.go(path)}>{name}</button>
     {/each}
   </div>
-  {#if !simple}
-    <label class="search">
-      <Icon name="search" size={14} />
-      <input
-        aria-label="Search this folder"
-        placeholder="Search this folder"
-        bind:value={app.query}
-      />
-    </label>
-    <button
-      class={['flat panel', { on: app.computerShown }]}
-      aria-pressed={app.computerShown}
-      aria-label="My computer"
-      data-tour="computer"
-      onclick={() => (app.computerShown = !app.computerShown)}
-    >
-      <Icon name="computer" /><span>My computer</span>
-    </button>
-    <button
-      class={['flat panel', { on: app.panel }]}
-      aria-pressed={!!app.panel}
-      aria-label={s3 ? 'Transfers' : 'Terminal'}
-      onclick={togglePanel}
-    >
-      <Icon name={s3 ? 'transfers' : 'terminal'} /><span>{s3 ? 'Transfers' : 'Terminal'}</span>
-    </button>
-  {/if}
+  <label class="search">
+    <Icon name="search" size={14} />
+    <input
+      aria-label="Search this folder"
+      placeholder="Search this folder"
+      bind:value={app.query}
+    />
+  </label>
+  <button
+    class={['flat panel', { on: app.computerShown }]}
+    aria-pressed={app.computerShown}
+    aria-label="My computer"
+    data-tour="computer"
+    onclick={() => (app.computerShown = !app.computerShown)}
+  >
+    <Icon name="computer" /><span>My computer</span>
+  </button>
+  <button
+    class={['flat panel', { on: app.panel }]}
+    aria-pressed={!!app.panel}
+    aria-label={s3 ? 'Transfers' : 'Terminal'}
+    onclick={togglePanel}
+  >
+    <Icon name={s3 ? 'transfers' : 'terminal'} /><span>{s3 ? 'Transfers' : 'Terminal'}</span>
+  </button>
 </div>
 
 <style>

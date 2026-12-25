@@ -20,13 +20,13 @@ npm run preview  # serve dist/ locally
 
 - `src/config.ts`: installer addresses and the notes under the download buttons. A system without an
   address isn't offered.
+- `src/pages/index.astro`: the order of the sections.
 - `src/components/`: one component for each section of the page. The parts that react to the visitor
   are Svelte components.
-- `src/data/`: the sample files, servers and terminal session shown in the demos.
-- `src/lib/papers/`: the paper sheets drawn on canvas. `sheet.ts` draws one sheet, `canvas.ts` adds
-  blur and shadows, `scenes.ts` decides how the sheets move.
-- `src/lib/motion.ts`: starts and stops animations with visibility and with the visitor's reduced
-  motion setting.
+- `src/demo/`: a small imitation of the app, with made-up servers and files. `app.svelte.ts` holds
+  its state, `files.ts` the sample files and `shell.ts` the commands of the terminal. The colors in
+  `demo.css` come from `app/src/app.css`, so update them when the app's colors change.
+- `src/styles/global.css`: the colors of the page in both themes, buttons and text styles.
 
 ## Deployment
 

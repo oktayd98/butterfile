@@ -1,0 +1,85 @@
+---
+import FileIcon from '../demo/FileIcon.svelte';
+
+interface Props {
+  id: string;
+  /** A slightly different background, for every other section. */
+  band?: boolean;
+}
+
+const { id, band = false } = Astro.props;
+---
+
+<section id={id} class:list={{ band }}>
+  <div class="wrap">
+    {/* The sections hang on a line, like folders in a file tree. */}
+    <span class="tree" aria-hidden="true">
+      <FileIcon folder />
+    </span>
+    <slot />
+  </div>
+</section>
+
+<style>
+  section {
+    --space: 112px;
+
+    padding: var(--space) 0;
+    border-top: 1px solid var(--rule);
+    background: var(--page);
+  }
+
+  .band {
+    background: var(--band);
+  }
+
+  .wrap {
+    position: relative;
+  }
+
+  .wrap::before,
+  .tree::before {
+    content: '';
+    position: absolute;
+    background: var(--rule);
+  }
+
+  .wrap::before {
+    inset: calc(-1 * var(--space)) auto calc(-1 * var(--space)) -28px;
+    width: 1px;
+  }
+
+  .tree {
+    position: absolute;
+    top: 16px;
+    left: -36px;
+  }
+
+  .tree::before {
+    top: 8px;
+    left: 8px;
+    width: 44px;
+    height: 1px;
+  }
+
+  .tree :global(svg) {
+    position: relative;
+    display: block;
+    background: var(--page);
+  }
+
+  .band .tree :global(svg) {
+    background: var(--band);
+  }
+
+  @media (max-width: 720px) {
+    section {
+      --space: 72px;
+    }
+
+    .wrap::before,
+    .tree {
+      display: none;
+    }
+  }
+</style>

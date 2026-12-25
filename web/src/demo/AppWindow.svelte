@@ -14,13 +14,11 @@
 
   interface Props {
     app: DemoApp;
-    /** Leaves out the server list and the buttons on the right. */
-    simple?: boolean;
     typed?: string;
     element?: HTMLDivElement;
   }
 
-  let { app, simple = false, typed = $bindable(''), element = $bindable() }: Props = $props();
+  let { app, typed = $bindable(''), element = $bindable() }: Props = $props();
   const s3 = $derived(app.tab.server.kind === 's3');
   const view = $derived(s3 && app.panel ? 'transfers' : app.panel);
   const count = $derived(app.folder.items.length);
@@ -86,9 +84,9 @@
 <div class="app-ui app-window" bind:this={element}>
   <div class="inside" data-color={app.group.color}>
     <TitleBar {app} />
-    <NavBar {app} {simple} />
+    <NavBar {app} />
     <div class="middle">
-      {#if !simple}<Sidebar {app} />{/if}
+      <Sidebar {app} />
       <div class="main">
         <div class="lists">
           {#if app.computerShown}
@@ -299,6 +297,18 @@
     from {
       opacity: 0;
       transform: scale(0.97);
+    }
+  }
+  @container (max-width: 520px) {
+    .lists {
+      flex-direction: column;
+    }
+    .lists > :global([data-side='computer']) {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
     }
   }
   @container (max-width: 700px) {

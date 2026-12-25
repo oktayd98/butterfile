@@ -46,10 +46,9 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(90px, 1fr) minmax(120px, 1.3fr) minmax(60px, 1fr) 40px minmax(
-        90px,
-        1.1fr
-      ) auto;
+    grid-template-columns:
+      minmax(90px, 1fr) minmax(120px, 1.3fr) minmax(60px, 1fr) 40px minmax(90px, 1.1fr)
+      auto;
     align-items: center;
     gap: 14px;
     height: 38px;

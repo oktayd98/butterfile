@@ -1,0 +1,34 @@
+---
+import CopyingDemo from './CopyingDemo.svelte';
+import Section from './Section.astro';
+---
+
+<Section id="copying" band>
+  <div class="beside">
+    <div>
+      <h2>If a file is already there, Butterfile asks first</h2>
+      <p>
+        The transfer waits while you compare dates and sizes. You can overwrite everything, only the
+        older files, or nothing. You can also decide later and carry on working.
+      </p>
+      <p>
+        Drag files between your computer and the server, from one folder to another, or straight
+        from Explorer and Finder.
+      </p>
+    </div>
+    <CopyingDemo client:visible />
+  </div>
+</Section>
+
+<style>
+  p + p {
+    margin-top: 20px;
+  }
+
+  @media (min-width: 1001px) {
+    .beside {
+      grid-template-columns: 1fr 1.42fr;
+      gap: 72px;
+    }
+  }
+</style>

@@ -1,0 +1,110 @@
+---
+import { offeredSystems, repository } from '../config';
+import GitHubMark from './GitHubMark.astro';
+import Section from './Section.astro';
+---
+
+<Section id="download" band>
+  <h2>Download Butterfile</h2>
+  <div class="systems">
+    {offeredSystems.map(({ id, name, download, requirement, warning, steps }) => (
+      <div>
+        <h3>{name}</h3>
+        <p>{requirement}</p>
+        {/* The visitor's own system has the gold button. */}
+        {offeredSystems.map((visitor) => (
+          <a
+            class:list={['button', `for-${visitor.id}`, { quiet: visitor.id !== id }]}
+            href={download}
+          >
+            Download for {name}
+          </a>
+        ))}
+        <p class="warning">{warning}</p>
+        <ol>
+          {steps.map((step) => (
+            <li>{step}</li>
+          ))}
+        </ol>
+      </div>
+    ))}
+  </div>
+  <div class="source">
+    <p>
+      Butterfile is open source, under the MIT license. The code is on GitHub, and that’s also the
+      place to report a problem or suggest something.
+    </p>
+    <a class="button quiet" href={repository}>
+      <GitHubMark />
+      View on GitHub
+    </a>
+  </div>
+</Section>
+
+<style>
+  .systems {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: 1px;
+    margin-top: 52px;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--rule);
+  }
+
+  .systems > div {
+    padding: 40px;
+    background: var(--raised);
+    font-size: 16px;
+  }
+
+  h3 {
+    font-size: 24px;
+  }
+
+  .button {
+    margin: 20px 0;
+  }
+
+  .warning {
+    color: var(--ink);
+  }
+
+  ol {
+    padding-left: 20px;
+    line-height: 1.55;
+  }
+
+  .source {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 40px;
+    margin-top: 56px;
+  }
+
+  .source p {
+    max-width: 620px;
+  }
+
+  .source .button {
+    margin: 0;
+  }
+
+  @media (max-width: 720px) {
+    .systems {
+      margin-top: 36px;
+    }
+
+    .systems > div {
+      padding: 26px;
+    }
+
+    .source {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 20px;
+    }
+  }
+</style>

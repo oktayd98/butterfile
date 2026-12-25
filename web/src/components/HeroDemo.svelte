@@ -17,6 +17,7 @@
   /** Changes when a tour starts or ends, so that the steps of an older one stop. */
   let turn = 0;
   let touring = $state(false);
+  let started = $state(false);
 
   class Stopped extends Error {}
 
@@ -143,6 +144,9 @@
   }
 
   onMount(() => {
+    // Two lists don't fit side by side on a phone.
+    if (element!.clientWidth < 700) app.computerShown = false;
+    started = true;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (still || element!.clientWidth < 860) return stop;
     const seen = new IntersectionObserver(
@@ -161,33 +165,32 @@
   });
 </script>
 
-<div class="plate gold">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="stage" onpointerdowncapture={takeOver} onkeydowncapture={takeOver}>
-    <AppWindow {app} bind:typed bind:element bind:this={view} />
-    {#if cursor}
-      <svg
-        class={['cursor', { pressed: cursor.pressed }]}
-        style:transform="translate({cursor.x}px, {cursor.y}px)"
-        style:transition-duration="{cursor.time}ms"
-        width="22"
-        height="26"
-        viewBox="0 0 22 26"
-        aria-hidden="true"
-      >
-        <path
-          d="M2 2v19l5-4.5 3.3 7.3 3.6-1.6L10.7 15H18z"
-          fill="#fff"
-          stroke="#111"
-          stroke-width="1.6"
-        />
-      </svg>
-    {/if}
-  </div>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class={['stage', { started }]} onpointerdowncapture={takeOver} onkeydowncapture={takeOver}>
+  <AppWindow {app} bind:typed bind:element bind:this={view} />
+  {#if cursor}
+    <svg
+      class={['cursor', { pressed: cursor.pressed }]}
+      style:transform="translate({cursor.x}px, {cursor.y}px)"
+      style:transition-duration="{cursor.time}ms"
+      width="22"
+      height="26"
+      viewBox="0 0 22 26"
+      aria-hidden="true"
+    >
+      <path
+        d="M2 2v19l5-4.5 3.3 7.3 3.6-1.6L10.7 15H18z"
+        fill="#fff"
+        stroke="#111"
+        stroke-width="1.6"
+      />
+    </svg>
+  {/if}
 </div>
 <p>
-  This window works. The servers in it are made up, so you can drag files, open them, and type in
-  the terminal.
+  This window works. The servers in it are made up, so you can
+  <span class="wide">drag files, open them,</span><span class="narrow">open files</span>
+  and type in the terminal.
   <button type="button" onclick={() => (touring ? stop() : void tour())}>
     {touring ? 'Stop the tour' : 'Play the tour'}
   </button>
@@ -199,6 +202,7 @@
     height: 620px;
     overflow: hidden;
     border-radius: 10px;
+    box-shadow: 0 0 0 1px var(--rule);
   }
   .cursor {
     position: absolute;
@@ -228,10 +232,20 @@
     text-underline-offset: 3px;
     cursor: pointer;
   }
+  .narrow {
+    display: none;
+  }
   @media (max-width: 720px) {
     .stage {
       height: 540px;
     }
+    .stage:not(.started) :global([data-side='computer']) {
+      display: none;
+    }
+    .narrow {
+      display: inline;
+    }
+    .wide,
     button {
       display: none;
     }

@@ -1,0 +1,161 @@
+---
+import '../demo/demo.css';
+import Section from './Section.astro';
+
+const facts = [
+  {
+    name: 'Logging in',
+    text: 'With a password, an SSH key, or a one-time code that the server asks for.',
+  },
+  {
+    name: 'Passwords',
+    text: 'Kept in Windows Credential Manager or the macOS Keychain. They’re never written to a settings file.',
+  },
+  { name: 'New servers', text: 'You see the server’s key and approve it once.' },
+  {
+    name: 'Changed keys',
+    text: 'The connection stops, and you see both keys before you decide.',
+  },
+];
+---
+
+<Section id="security">
+  <div class="beside">
+    <div>
+      <h2>What happens with your passwords and keys</h2>
+      <dl>
+        {facts.map(({ name, text }) => (
+          <div>
+            <dt>{name}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+    <div
+      class="app-ui"
+      role="img"
+      aria-label="The warning Butterfile shows for a changed server key"
+    >
+      <div class="dialog" inert>
+        <h3>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3L22.5 21h-21z" stroke-width="1.8" stroke-linejoin="round"></path>
+            <path d="M12 10v5M12 17.8v.4" stroke-width="1.8" stroke-linecap="round"></path>
+          </svg>
+          The identity of web&#8209;01 has changed
+        </h3>
+        <p>
+          The connection was stopped. The server may have been reinstalled, but someone may also be
+          trying to intercept your connection.
+        </p>
+        <div class="key">
+          Saved key <code>SHA256:o8Wq2vJr0pLzT5cYb1NfKd7uXhE3sGm9aRtVi6QwZkM</code>
+        </div>
+        <div class="key new">
+          Key the server sent now <code>SHA256:Hy4nBs8TgUe2MxPq7CjLr5WdOa0KvFi3ZtRc9EwNm1Y</code>
+        </div>
+        <label>
+          <input type="checkbox" />I verified the change with the server administrator
+        </label>
+        <div class="actions">
+          <button type="button" class="secondary" disabled>
+            Save the new key and connect
+          </button>
+          <button type="button" class="primary">
+            Do not connect
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</Section>
+
+<style>
+  dl {
+    border-top: 1px solid var(--rule);
+  }
+
+  dl div {
+    display: grid;
+    grid-template-columns: 0.7fr 1.5fr;
+    gap: 24px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  dt {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .app-ui {
+    border-radius: 10px;
+    background: var(--bar);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  .dialog {
+    display: grid;
+    gap: 14px;
+  }
+
+  .dialog h3 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+  }
+
+  svg {
+    stroke: var(--warn);
+  }
+
+  .key {
+    color: var(--soft);
+  }
+
+  code {
+    display: block;
+    margin-top: 5px;
+    padding: 11px 12px;
+    border-radius: 6px;
+    background: var(--deep);
+    color: var(--ink);
+    font:
+      12.5px/1.5 'JetBrains Mono Variable',
+      monospace;
+    overflow-wrap: anywhere;
+  }
+
+  .new code {
+    box-shadow: inset 0 0 0 1px var(--warn);
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+
+  label input {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin: 0;
+  }
+
+  .dialog .actions {
+    margin: 0;
+  }
+
+  @media (max-width: 720px) {
+    dl div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+  }
+</style>

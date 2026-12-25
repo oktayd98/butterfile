@@ -1,6 +1,15 @@
 ---
+import BackToTop from '../components/BackToTop.astro';
+import Copying from '../components/Copying.astro';
+import Download from '../components/Download.astro';
+import Files from '../components/Files.astro';
+import Footer from '../components/Footer.astro';
+import Groups from '../components/Groups.astro';
 import Header from '../components/Header.astro';
 import Hero from '../components/Hero.astro';
+import More from '../components/More.astro';
+import Security from '../components/Security.astro';
+import Servers from '../components/Servers.astro';
 import Base from '../layouts/Base.astro';
 ---
 
@@ -11,5 +20,14 @@ import Base from '../layouts/Base.astro';
   <Header />
   <main>
     <Hero />
+    <Servers />
+    <Files />
+    <Copying />
+    <Groups />
+    <More />
+    <Security />
+    <Download />
   </main>
+  <Footer />
+  <BackToTop />
 </Base>

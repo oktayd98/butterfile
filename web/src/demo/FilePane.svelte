@@ -151,7 +151,6 @@
     min-height: 0;
     padding: 2px 6px;
     overflow: hidden auto;
-    overscroll-behavior: contain;
   }
   .over .list {
     box-shadow: inset 0 0 0 2px var(--accent);

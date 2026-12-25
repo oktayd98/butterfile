@@ -1,0 +1,26 @@
+---
+import GroupsDemo from './GroupsDemo.svelte';
+import Section from './Section.astro';
+---
+
+<Section id="groups">
+  <div class="beside">
+    <div>
+      <h2>Each group has its own color</h2>
+      <p>
+        Put your servers in groups, and give each one a name and a color. The tab, the address bar
+        and the terminal all use it, so you notice when you’re on production.
+      </p>
+    </div>
+    <GroupsDemo client:visible />
+  </div>
+</Section>
+
+<style>
+  @media (min-width: 1001px) {
+    .beside {
+      grid-template-columns: 1fr 1.7fr;
+      gap: 64px;
+    }
+  }
+</style>
