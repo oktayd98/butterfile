@@ -62,6 +62,8 @@ export type UpdatePhase =
   | { kind: "downloading"; version: string; done: number; total: number | null }
   | { kind: "ready"; version: string } | { kind: "failed"; message: string };
 
+export type Theme = "dark" | "light" | "system";
+
 export const DIR = 0;
 
 export function failure(error: unknown): Failure {
@@ -91,6 +93,10 @@ export const api = {
   saveServer: (form: ServerForm) => invoke<Servers & { id: string }>("save_server", { form }),
   deleteServer: (id: string) => invoke<Servers>("delete_server", { id }),
   moveServer: (id: string, group: string | null) => invoke<Servers>("move_server", { id, group }),
+  /** `id`: null adds a group. `servers` are all of its servers; the ones left out lose their group. */
+  saveGroup: (id: string | null, name: string, color: string, servers: string[]) =>
+    invoke<Servers>("save_group", { id, name, color, servers }),
+  moveGroup: (id: string, down: boolean) => invoke<Servers>("move_group", { id, down }),
   deleteGroup: (id: string) => invoke<Servers>("delete_group", { id }),
   setGroupOpen: (id: string, open: boolean) => invoke<void>("set_group_open", { id, open }),
   connect: (server: string) => invoke<string>("connect", { server }),
@@ -100,6 +106,7 @@ export const api = {
     invoke<void>("trust_changed_key", { server, fingerprint }),
   list: (server: string, path: string) => listing("list", { server, path }),
   listComputer: (path: string) => listing("list_computer", { path }),
+  sshKeys: () => invoke<string[]>("ssh_keys"),
   places: () => invoke<Places>("places"),
   move: (server: string, from: string, names: string[], to: string, overwrite: string[]) =>
     invoke<{ names: string[]; failure: Failure | null; conflicts: string[]; blocked: string[] }>(
@@ -146,6 +153,8 @@ export const api = {
     invoke<void>("resize_terminal", { id, columns, rows }),
   ackTerminal: (id: number, bytes: number) => invoke<void>("ack_terminal", { id, bytes }),
   closeTerminal: (id: number) => invoke<void>("close_terminal", { id }),
+  theme: () => invoke<Theme>("theme"),
+  setTheme: (theme: Theme) => invoke<void>("set_theme", { theme }),
   updateState: () => invoke<{ version: string; automatic: boolean; phase: UpdatePhase }>("update_state"),
   setAutomaticUpdates: (on: boolean) => invoke<void>("set_automatic_updates", { on }),
   checkForUpdates: () => invoke<void>("check_for_updates"),

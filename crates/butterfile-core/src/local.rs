@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 use crate::{Entry, EntryKind, Error, Result};
 
@@ -32,6 +35,23 @@ pub fn list_local(dir: &Path) -> Result<Vec<Entry>> {
         });
     }
     Ok(entries)
+}
+
+/// The names of the private SSH keys in `dir`. Only the first line of a file is looked at, never the
+/// key itself. The kind of key that is preferred today comes first.
+pub fn private_keys(dir: &Path) -> Vec<String> {
+    let is_key = |path: &Path| {
+        let mut start = [0; 40];
+        path.is_file()
+            && std::fs::File::open(path).and_then(|mut file| file.read(&mut start)).is_ok()
+            && start.starts_with(b"-----BEGIN ")
+            && start.windows(11).any(|part| part == b"PRIVATE KEY")
+    };
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut names: Vec<_> =
+        files.filter(|f| is_key(&f.path())).filter_map(|f| f.file_name().into_string().ok()).collect();
+    names.sort_by_key(|name| (!name.contains("ed25519"), name.to_lowercase()));
+    names
 }
 
 #[cfg(windows)]

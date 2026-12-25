@@ -19,6 +19,7 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 - **Terminal:** opens in the same window, on the same connection.
 - **Transfers:** a queue with progress, pause, cancel and retry. If files exist already, you see both dates and sizes and choose: overwrite, overwrite only older files, or skip. A file gets its real name on the server only when it is complete.
 - **Servers:** tabs for open connections, and colored groups so that you always see whether you are on production.
+- **Themes:** dark, light, or the same as the system.
 - **Updates:** new versions are installed by themselves when you close the app. You can turn this off in the settings.
 - **Security:** log in with a password, an SSH key, or a one-time code that the server asks for. Secrets are kept in Windows Credential Manager or the macOS Keychain, never in the settings file. A new server's key needs your approval, and the connection stops if the key changes later.
 

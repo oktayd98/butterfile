@@ -179,8 +179,10 @@ class Store {
   transfers = $state.raw<Transfer[]>([]);
   dragOuts = $state.raw<DragOut[]>([]);
   toast = $state.raw<Toast | null>(null);
-  /** The open server dialog: the server being edited, or `null` for a new one. */
-  dialog = $state.raw<{ server: Server | null } | null>(null);
+  /** The open server dialog: the server being edited, or `null` for a new one, which starts in `group`. */
+  dialog = $state.raw<{ server: Server | null; group?: string } | null>(null);
+  /** The open group dialog: the group being edited, or `null` for a new one, which starts with `server`. */
+  grouping = $state.raw<{ group: Group | null; server?: string } | null>(null);
   /** Whether the address bar shows a field for typing a path. */
   typing = $state(false);
   /** The open "new folder" or "new file" (`old` is null) or "rename" dialog. */
@@ -735,6 +737,24 @@ class Store {
       this.#show(await api.moveServer(server, group));
     } catch (error) {
       this.say(`Could not move the server: ${failure(error).message}.`);
+    }
+  }
+
+  /** Another group with this name. */
+  groupNamed = (name: string, except?: string) =>
+    this.groups.find((g) => g.id !== except && g.name.toLowerCase() === name.toLowerCase());
+
+  /** Throws if it fails, so that the dialog can stay open and show the reason. */
+  async saveGroup(id: string | null, name: string, color: string, servers: string[]) {
+    this.#show(await api.saveGroup(id, name, color, servers));
+    this.grouping = null;
+  }
+
+  async moveGroup(group: Group, down: boolean) {
+    try {
+      this.#show(await api.moveGroup(group.id, down));
+    } catch (error) {
+      this.say(`Could not move the group: ${failure(error).message}.`);
     }
   }
 

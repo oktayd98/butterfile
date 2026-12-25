@@ -1,10 +1,44 @@
+/* The window decides which theme applies; see theme.rs. Its background color is `--bg`. */
 :root {
   color-scheme: dark;
-  --bg: #1e1f23; --deep: #141518; --bar: #2a2b30; --field: #383a41; --hover: #44464f;
-  --line: #34363c; --ink: #f1f1f3; --soft: #b9bbc3; --dim: #858892; --selected: #383b44;
+  --bg: #1e1f23; --deep: #141518; --bar: #2a2b30; --field: #383a41; --hover: #44464f; --button: #3d3f47; --raised: #4a4d57;
+  --line: #34363c; --frame: #474a53; --edge: #72757f; --selected: #383b44;
+  --ink: #f1f1f3; --text: #cfd1d8; --soft: #b9bbc3; --mute: #b3b5bd; --dim: #858892; --strong: #fff;
+  --danger: #ffb3a6; --warn: #e8c46a; --good: #5fcf8b; --warn-bg: #3a3426; --bad-bg: #43302d; --match: #3f4a3c;
+  --shade: rgb(255 255 255 / 0.04); --shade-2: rgb(255 255 255 / 0.13); --shadow: rgb(0 0 0 / 0.5); --veil: rgb(10 11 13 / 0.66);
+  --panel: #141518; --file: url("/file.svg"); --link: url("/link.svg"); --check: #c3c5cc;
   --mono: "Cascadia Mono", Consolas, Menlo, monospace;
+  /* Group colors: `fill` carries white text, `line` is drawn on the background, `tint` lies under text. */
+  --red-fill: #98372a; --red-line: #ff8f7c; --red-tint: #44292a;
+  --orange-fill: #8a5208; --orange-line: #f3b25c; --orange-tint: #42331f;
+  --green-fill: #53641f; --green-line: #b9cf6c; --green-tint: #343a26;
+  --teal-fill: #17665f; --teal-line: #5fd3c6; --teal-tint: #203b3a;
+  --blue-fill: #235a99; --blue-line: #7cbcff; --blue-tint: #26384c;
+  --purple-fill: #6d4596; --purple-line: #cba4f3; --purple-tint: #382e46;
+  --pink-fill: #97346a; --pink-line: #ff94c8; --pink-tint: #442a39;
+  --gray-fill: #565b66; --gray-line: #c3c7d1; --gray-tint: #3a3c43;
   /* Group color of the tab; neutral when no tab is open. */
   --fill: #34363c; --accent: #c3c5cc; --tint: #383a41;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #fff; --deep: #e6e7eb; --bar: #f3f4f6; --field: #e4e5ea; --hover: #dcdee4; --button: #e1e3e8; --raised: #cfd2da;
+    --line: #d9dbe1; --frame: #c9ccd4; --edge: #858994; --selected: #dfe2e9;
+    --ink: #1c1d21; --text: #3a3d45; --soft: #4d5059; --mute: #5c606b; --dim: #7d818c; --strong: #000;
+    --danger: #b3261e; --warn: #a86f00; --good: #1f8a4c; --warn-bg: #fdf1cf; --bad-bg: #fde6e2; --match: #d5ebcf;
+    --shade: rgb(0 0 0 / 0.04); --shade-2: rgb(0 0 0 / 0.09); --shadow: rgb(20 22 30 / 0.22); --veil: rgb(40 43 52 / 0.38);
+    --panel: #fafafb; --file: url("/file-light.svg"); --link: url("/link-light.svg"); --check: #3a3d45;
+    --red-line: #c0412f; --red-tint: #fbe3df;
+    --orange-line: #a96206; --orange-tint: #fbead0;
+    --green-line: #64791f; --green-tint: #ebf1d6;
+    --teal-line: #14776e; --teal-tint: #d8f0ed;
+    --blue-line: #2468b3; --blue-tint: #dceafa;
+    --purple-line: #7d4fae; --purple-tint: #ece2f7;
+    --pink-line: #b03a7b; --pink-tint: #fae1ee;
+    --gray-line: #6a7080; --gray-tint: #e7e9ee;
+    --fill: #c9ccd4; --accent: #6a7080; --tint: #e4e5ea;
+  }
 }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
@@ -17,11 +51,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 button:disabled { color: var(--dim); }
 .h:hover:not(:disabled) { background: var(--hover); }
-.o:hover { background: rgba(255, 255, 255, 0.16); }
+.o:hover { background: var(--shade-2); }
 svg { flex: none; }
 .primary, .secondary { height: 36px; padding: 0 16px; border-radius: 6px; }
 .primary { background: var(--ink); color: var(--bg); font-weight: 600; }
-.primary:hover:not(:disabled) { background: #fff; }
-.primary:disabled { background: #8b8d95; color: var(--bg); }
-.secondary { background: #3d3f47; }
+.primary:hover:not(:disabled) { background: var(--strong); }
+.primary:disabled { background: var(--dim); color: var(--bg); }
+.secondary { background: var(--button); }
 .secondary:hover:not(:disabled) { background: var(--hover); }
+.switch { display: grid; gap: 3px; padding: 3px; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.switch button { height: 30px; border-radius: 5px; }
+.switch .on { background: var(--raised); }

@@ -35,10 +35,10 @@
 
 <style>
   h2 { margin: 0 0 12px; font-size: 20px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
-  p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #cfd1d8; white-space: pre-line; overflow-wrap: anywhere; }
+  p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
   label { display: block; margin-bottom: 12px; }
   label span { display: block; margin-bottom: 6px; overflow-wrap: anywhere; }
-  input { width: 100%; height: 36px; padding: 0 11px; border: 1px solid #565963; border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  input { width: 100%; height: 36px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
   .hint { margin: 0; font-size: 13px; color: var(--soft); }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 </style>

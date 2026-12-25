@@ -102,13 +102,13 @@
   .type { height: 34px; padding: 0 12px; user-select: text; }
   .type:focus { outline: 0; box-shadow: inset 0 0 0 1px var(--accent); }
   .path .here { font-weight: 600; }
-  .path .target { background: var(--fill); }
-  .none { padding: 0 7px; color: #c3c5cc; }
-  label { display: flex; align-items: center; gap: 8px; width: 240px; flex: 0 1 240px; min-width: 120px; height: 34px; margin-left: 6px; padding: 0 10px; border-radius: 6px; background: var(--field); color: #b3b5bd; }
+  .path .target { background: var(--fill); color: #fff; }
+  .none { padding: 0 7px; color: var(--text); }
+  label { display: flex; align-items: center; gap: 8px; width: 240px; flex: 0 1 240px; min-width: 120px; height: 34px; margin-left: 6px; padding: 0 10px; border-radius: 6px; background: var(--field); color: var(--mute); }
   label.disabled { opacity: 0.6; }
   input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--ink); font: inherit; outline: 0; }
-  label:focus-within { box-shadow: inset 0 0 0 1px #8b8d95; }
-  input::placeholder { color: #a9abb4; }
+  label:focus-within { box-shadow: inset 0 0 0 1px var(--edge); }
+  input::placeholder { color: var(--mute); }
   .panel { height: 34px; flex: none; margin-left: 6px; padding: 0 11px; border-radius: 6px; display: flex; align-items: center; gap: 7px; }
   .on { background: var(--hover); }
 </style>

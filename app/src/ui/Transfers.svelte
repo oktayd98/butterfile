@@ -86,16 +86,16 @@
 
 <style>
   .all { height: 100%; overflow: auto; padding: 4px 18px; }
-  .row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1.2fr) 44px minmax(0, 1.5fr) 184px; gap: 14px; align-items: center; height: 40px; border-bottom: 1px solid #26282d; }
+  .row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1.2fr) 44px minmax(0, 1.5fr) 184px; gap: 14px; align-items: center; height: 40px; border-bottom: 1px solid var(--line); }
   .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dim { color: #b3b5bd; }
+  .dim { color: var(--mute); }
   .track { height: 5px; border-radius: 3px; background: var(--field); overflow: hidden; }
-  .track > span { display: block; height: 100%; background: #c9cbd3; }
-  .track > .failed, .track > .conflict { background: #e8c46a; }
-  .track > .done { background: #5fcf8b; }
+  .track > span { display: block; height: 100%; background: var(--text); }
+  .track > .failed, .track > .conflict { background: var(--warn); }
+  .track > .done { background: var(--good); }
   .track > .cancelled { background: var(--dim); }
   .pct { text-align: right; }
   .acts { display: flex; justify-content: flex-end; gap: 6px; }
   .acts button { height: 28px; padding: 0 10px; border-radius: 5px; background: var(--bar); white-space: nowrap; }
-  p { margin: 18px 0; color: #b3b5bd; }
+  p { margin: 18px 0; color: var(--mute); }
 </style>

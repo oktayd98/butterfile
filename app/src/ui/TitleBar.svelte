@@ -54,8 +54,8 @@
   header { display: flex; align-items: flex-end; height: 42px; flex: none; padding-left: 8px; background: var(--deep); border-bottom: 2px solid var(--fill); }
   .mac { padding-left: 84px; }
   nav { display: flex; gap: 4px; min-width: 0; }
-  .tab { display: flex; align-items: center; height: 34px; width: 188px; min-width: 60px; flex: 0 1 188px; border-radius: 8px 8px 0 0; color: #c3c5cc; }
-  .tab:hover { background: #24262b; }
+  .tab { display: flex; align-items: center; height: 34px; width: 188px; min-width: 60px; flex: 0 1 188px; border-radius: 8px 8px 0 0; color: var(--text); }
+  .tab:hover { background: var(--bar); }
   .tab.active { background: var(--fill); color: #fff; }
   .pick { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 9px; padding-left: 12px; white-space: nowrap; overflow: hidden; }
   strong { font-weight: 600; }
@@ -64,7 +64,7 @@
   .active .mark { background: #fff; }
   .close { width: 26px; height: 26px; margin-right: 5px; border-radius: 5px; display: grid; place-items: center; }
   .add { width: 34px; height: 30px; flex: none; border-radius: 6px; display: grid; place-items: center; }
-  .window { margin-left: auto; align-self: stretch; display: flex; color: #d5d6db; }
+  .window { margin-left: auto; align-self: stretch; display: flex; color: var(--text); }
   .window button { width: 46px; display: grid; place-items: center; }
   .quit:hover { background: #c42b1c; color: #fff; }
 </style>

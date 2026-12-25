@@ -40,10 +40,10 @@
 
 <style>
   h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
-  p { margin: 0; font-size: 14px; line-height: 1.5; color: #cfd1d8; }
+  p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
   progress { display: block; width: 100%; height: 5px; margin-top: 14px; appearance: none; border: 0; }
-  progress::-webkit-progress-bar { background: #44464f; border-radius: 3px; }
+  progress::-webkit-progress-bar { background: var(--hover); border-radius: 3px; }
   progress::-webkit-progress-value { background: var(--ink); border-radius: 3px; }
-  .danger { color: #ffb3a6; }
+  .danger { color: var(--danger); }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 </style>

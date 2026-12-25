@@ -1,5 +1,5 @@
 import { indentWithTab } from "@codemirror/commands";
-import { indentUnit, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
+import { defaultHighlightStyle, indentUnit, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { Compartment, EditorState, type Text } from "@codemirror/state";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
@@ -42,19 +42,24 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.5" },
   ".cm-content": { caretColor: "var(--ink)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--ink)" },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "#474b57" },
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--raised)" },
   ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--dim)", border: "none" },
-  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "rgba(255, 255, 255, 0.04)" },
-  ".cm-selectionMatch": { backgroundColor: "#3f4a3c" },
+  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--shade)" },
+  ".cm-selectionMatch": { backgroundColor: "var(--match)" },
   ".cm-panels, .cm-tooltip": { backgroundColor: "var(--bar)", color: "var(--ink)", borderColor: "var(--line)" },
-  ".cm-textfield": { backgroundColor: "var(--bg)", borderColor: "#565963" },
-  ".cm-button": { backgroundImage: "none", backgroundColor: "#3d3f47", borderColor: "transparent", color: "var(--ink)" },
-}, { dark: true });
+  ".cm-textfield": { backgroundColor: "var(--bg)", borderColor: "var(--edge)" },
+  ".cm-button": { backgroundImage: "none", backgroundColor: "var(--button)", borderColor: "transparent", color: "var(--ink)" },
+});
+
+const light = matchMedia("(prefers-color-scheme: light)");
+const colors = () => (light.matches ? syntaxHighlighting(defaultHighlightStyle) : [EditorView.darkTheme.of(true), syntaxHighlighting(oneDarkHighlightStyle)]);
 
 export class Editor {
   #view: EditorView;
   #format: Format;
   #saved: Text;
+  #colors = new Compartment();
+  #recolor = () => this.#view.dispatch({ effects: this.#colors.reconfigure(colors()) });
 
   constructor(parent: HTMLElement, name: string, content: Decoded, onChange: (dirty: boolean) => void) {
     this.#format = content;
@@ -64,7 +69,7 @@ export class Editor {
       state: EditorState.create({
         doc: content.text,
         extensions: [
-          basicSetup, keymap.of([indentWithTab]), theme, syntaxHighlighting(oneDarkHighlightStyle), language.of([]),
+          basicSetup, keymap.of([indentWithTab]), theme, this.#colors.of(colors()), language.of([]),
           EditorState.lineSeparator.of(content.newline), indentUnit.of(indentOf(content.text)),
           EditorState.readOnly.of(!content.editable),
           EditorView.updateListener.of((update) => { if (update.docChanged) onChange(!update.state.doc.eq(this.#saved)); }),
@@ -73,6 +78,7 @@ export class Editor {
     });
     this.#saved = this.#view.state.doc;
     this.#view.focus();
+    light.addEventListener("change", this.#recolor);
     void LanguageDescription.matchFilename(languages, name)?.load()
       .then((support) => this.#view.dispatch({ effects: language.reconfigure(support) }));
   }
@@ -91,5 +97,8 @@ export class Editor {
   }
 
   focus = () => this.#view.focus();
-  destroy = () => this.#view.destroy();
+  destroy = () => {
+    light.removeEventListener("change", this.#recolor);
+    this.#view.destroy();
+  };
 }

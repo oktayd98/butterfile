@@ -17,6 +17,6 @@
 </dialog>
 
 <style>
-  dialog { padding: 22px 24px 20px; border: 1px solid #474a53; border-radius: 10px; background: var(--bar); color: var(--ink); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); }
-  dialog::backdrop { background: rgba(10, 11, 13, 0.66); }
+  dialog { padding: 22px 24px 20px; border: 1px solid var(--frame); border-radius: 10px; background: var(--bar); color: var(--ink); box-shadow: 0 24px 64px var(--shadow); }
+  dialog::backdrop { background: var(--veil); }
 </style>

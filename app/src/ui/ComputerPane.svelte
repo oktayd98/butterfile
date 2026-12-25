@@ -51,5 +51,5 @@
   .where span { padding: 0 7px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
   .grip { position: absolute; z-index: 2; top: 0; bottom: 0; right: -5px; width: 9px; cursor: col-resize; outline: 0; touch-action: none; }
   .grip::after { content: ""; position: absolute; inset: 0 3px; }
-  .grip:hover::after, .grip:active::after, .grip:focus-visible::after { background: #6b6e78; }
+  .grip:hover::after, .grip:active::after, .grip:focus-visible::after { background: var(--edge); }
 </style>

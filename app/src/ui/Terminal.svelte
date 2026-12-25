@@ -12,6 +12,19 @@
   /** Rust is told after this many bytes are drawn, instead of one call per chunk. */
   const ACK = 64 * 1024;
 
+  const light = matchMedia("(prefers-color-scheme: light)");
+  /** Most programs choose their colors for a dark terminal; on a light one, xterm darkens what would be hard to read. */
+  const look = () => light.matches
+    ? {
+        minimumContrastRatio: 4.5,
+        theme: {
+          background: "#fafafb", foreground: "#1c1d21", cursor: "#1c1d21", cursorAccent: "#fafafb", selectionBackground: "#ccd3e0",
+          black: "#1c1d21", red: "#b3261e", green: "#1b7a41", yellow: "#8a5c00", blue: "#1f5fae", magenta: "#8a3f9e", cyan: "#0f6f7c", white: "#5c606b",
+          brightBlack: "#6a7080", brightRed: "#c93a2e", brightGreen: "#238c4e", brightYellow: "#9c6a00", brightBlue: "#2b72c9", brightMagenta: "#9f4fb5", brightCyan: "#15808f", brightWhite: "#3a3d45",
+        },
+      }
+    : { minimumContrastRatio: 1, theme: { background: "#141518", foreground: "#f1f1f3", cursor: "#f1f1f3", selectionBackground: "#4a4d57" } };
+
   let box: HTMLDivElement;
   let term: Terminal;
   let fit: FitAddon;
@@ -68,8 +81,10 @@
       lineHeight: 1.25,
       scrollback: 5000,
       cursorBlink: false,
-      theme: { background: "#141518", foreground: "#f1f1f3", cursor: "#f1f1f3", selectionBackground: "#4a4d57" },
+      ...look(),
     });
+    const recolor = () => void (term.options = look());
+    light.addEventListener("change", recolor);
     fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box);
@@ -94,6 +109,7 @@
     sizes.observe(box);
     return () => {
       destroyed = true;
+      light.removeEventListener("change", recolor);
       sizes.disconnect();
       if (id !== null) void api.closeTerminal(id);
       term.dispose();

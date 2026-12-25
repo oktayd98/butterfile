@@ -10,7 +10,7 @@ use std::{
 use butterfile_core::{
     Auth, ConnectOptions, Connection, Entry, EntryKind, Error, Group, HostKey, Login, LoginPrompts,
     LoginQuestion, OnConflict, Secret, Server, Settings, StoredHostKeys, child_path, join_remote, list_local,
-    local_roots, new_id, sort_key, typed_path,
+    local_roots, new_id, private_keys, sort_key, typed_path,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -137,6 +137,37 @@ pub async fn move_server(app: State<'_, App>, id: String, group: Option<String>)
             let server = settings.server(&id).cloned();
             let server = server.ok_or_else(|| Error::Settings("server not found".into()))?;
             settings.put_server(server, group.as_deref())?;
+            Ok(Servers::from(&*settings))
+        })
+    })
+    .await
+}
+
+/// Adds a group when `id` is empty, otherwise changes it. `servers`: everything that belongs to it.
+#[tauri::command]
+pub async fn save_group(
+    app: State<'_, App>,
+    id: Option<String>,
+    name: String,
+    color: String,
+    servers: Vec<String>,
+) -> Answer<Servers> {
+    let store = app.store()?.clone();
+    blocking(move || {
+        store.update(|settings| {
+            settings.put_group(&id.unwrap_or_else(new_id), name, color, &servers)?;
+            Ok(Servers::from(&*settings))
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn move_group(app: State<'_, App>, id: String, down: bool) -> Answer<Servers> {
+    let store = app.store()?.clone();
+    blocking(move || {
+        store.update(|settings| {
+            settings.move_group(&id, down);
             Ok(Servers::from(&*settings))
         })
     })
@@ -432,6 +463,15 @@ pub fn places(handle: AppHandle) -> Places {
         roots,
         separator,
     }
+}
+
+/// Paths of the private keys in the usual folder, as the user would write them.
+#[tauri::command]
+pub async fn ssh_keys(handle: AppHandle) -> Answer<Vec<String>> {
+    let home = handle.path().home_dir().map_err(|e| Failure::new("failed", e.to_string()))?;
+    #[cfg(feature = "demo-server")]
+    let home = std::env::var_os("BUTTERFILE_LOCAL_DIR").map(PathBuf::from).unwrap_or(home);
+    blocking(move || Ok(private_keys(&home.join(".ssh")).iter().map(|name| format!("~/.ssh/{name}")).collect())).await
 }
 
 fn pack(mut entries: Vec<Entry>, parent: Option<PathBuf>) -> Answer<Response> {

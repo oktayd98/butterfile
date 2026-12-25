@@ -11,6 +11,7 @@
   import ComputerPane from "./ui/ComputerPane.svelte";
   import FileList from "./ui/FileList.svelte";
   import Icon from "./ui/Icon.svelte";
+  import GroupDialog from "./ui/GroupDialog.svelte";
   import HostKeyDialog from "./ui/HostKeyDialog.svelte";
   import LoginDialog from "./ui/LoginDialog.svelte";
   import Logo from "./ui/Logo.svelte";
@@ -141,7 +142,8 @@
 </div>
 
 {#if drag.ghost}<div class="ghost" style:transform="translate({drag.ghost.x}px, {drag.ghost.y}px)">{drag.ghost.text}</div>{/if}
-{#if store.dialog}<ServerDialog server={store.dialog.server} />{/if}
+{#if store.dialog}<ServerDialog {...store.dialog} />{/if}
+{#if store.grouping}<GroupDialog {...store.grouping} />{/if}
 {#if store.settings}<SettingsDialog />{/if}
 {#if store.naming}<NameDialog {...store.naming} />{/if}
 {#if store.permitting}<PermissionsDialog {...store.permitting} />{/if}
@@ -158,23 +160,23 @@
   .middle { flex: 1; min-height: 0; display: flex; }
   main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .files { position: relative; flex: 1; min-height: 0; display: flex; }
-  .lost { display: flex; align-items: center; gap: 12px; flex: none; padding: 10px 14px 10px 18px; background: #3a3426; }
+  .lost { display: flex; align-items: center; gap: 12px; flex: none; padding: 10px 14px 10px 18px; background: var(--warn-bg); }
   .lost div { flex: 1; min-width: 0; }
   .lost strong { font-weight: 600; }
-  .lost span { color: #dcd6c6; }
+  .lost span { color: var(--text); }
   /* The line appears with a delay so that it does not flash on short reads. */
-  .loading { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #c9cbd3; opacity: 0; animation: appear 0.1s 0.25s forwards; }
+  .loading { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--text); opacity: 0; animation: appear 0.1s 0.25s forwards; }
   @keyframes appear { to { opacity: 0.8; } }
   .start { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 40px; text-align: center; }
   h1 { margin: 18px 0 8px; font-size: 26px; line-height: 1.2; font-weight: 600; }
-  .start p { margin: 0 0 22px; max-width: 420px; font-size: 15px; color: #c3c5cc; text-wrap: balance; overflow-wrap: anywhere; user-select: text; }
-  .toast { position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 32px); min-height: 42px; padding: 6px 6px 6px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .start p { margin: 0 0 22px; max-width: 420px; font-size: 15px; color: var(--text); text-wrap: balance; overflow-wrap: anywhere; user-select: text; }
+  .toast { position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 32px); min-height: 42px; padding: 6px 6px 6px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px var(--shadow); }
   .toast output { margin-right: 10px; overflow-wrap: anywhere; }
-  .toast button { height: 30px; flex: none; padding: 0 11px; border-radius: 5px; background: #dcdde2; font-weight: 600; }
+  .toast button { height: 30px; flex: none; padding: 0 11px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 86%, var(--bg)); font-weight: 600; }
   .ghost {
     position: fixed; z-index: 5; top: 0; left: 0; max-width: 320px; padding: 8px 14px; border-radius: 7px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; font-weight: 600;
-    background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px var(--shadow);
   }
   footer { display: flex; align-items: center; gap: 18px; height: 28px; flex: none; padding: 0 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--soft); }
   footer button { height: 28px; }

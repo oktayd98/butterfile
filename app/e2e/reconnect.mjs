@@ -38,8 +38,7 @@ await drive(root, out, { BUTTERFILE_TEST_SERVER: testServer }, async ({ app, c, 
   await click("dialog button", "Save and connect"); await has("Enter the server address."); 
   await fill("Server address", "127.0.0.1"); await fill("Port", String(target)); await fill("Name in the list", "new-server"); await fill("User name", "demo");
   await click("dialog .switch button", "Password"); await fill("Password", address.split(" ")[1]);
-  await c.evaluate(`(()=>{const s=document.querySelector("dialog select");s.value="new";s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
-  await fill("Name of the new group", "Client"); await shot("12-form"); await click("dialog button", "Save and connect");
+  await click("dialog .groups .chip", "New group"); await c.evaluate(`document.getElementById("server-group").focus()`); await type("Client"); await shot("12-form"); await click("dialog button", "Save and connect");
   await click("dialog button", "Trust and connect"); await until(`document.querySelector(".server.current")?.innerText.includes("new-server")`, "new server"); await has("big-50000");
   ok(true, "add a server in the dialog and log in with its password"); await shot("13-new");
   await wait(3000); console.log("     memory, 2 tabs:", mem());

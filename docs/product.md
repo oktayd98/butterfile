@@ -33,6 +33,9 @@ The app is in English only.
 - **Typing a path:** The address bar shows the folders as buttons. A click beside them, Ctrl+L or Alt+D (Command+L on macOS) turns it into a text field. It takes full paths, paths that start at the open folder, and `~`. The path of a file opens its folder with the file selected. If nothing is there, the open folder stays.
 - **Right-click menu on the server:** Download, rename, permissions, copy path, delete, new folder and new file.
 - **Server list:** Saved servers on the left. A group is optional; servers without one are under "Ungrouped". Each group opens and closes, and stays in the list when it is empty. Dragging a server moves it into or out of a group.
+- **Managing groups:** "New group" is below the list, next to "Add server". A group has a name, one of eight colors and a list of its servers; all three can be changed later in one dialog. The buttons on a group or server appear when it is pointed at and open the same menu as a right click. Groups can be moved up and down.
+- **Adding a server:** The address field also takes a pasted command or link, such as `ssh me@example.com -p 2222`, and fills in the other fields. Private keys in `~/.ssh` are offered. A mistake is explained at the field it is about.
+- **Theme:** Dark, light, or the same as the system. Dark is the default. It applies at once to all windows, including the terminal and the editor.
 - **File list:** The main area in the middle. Shows name, date, size, ownership and permissions.
 - **Drag and drop:** Between the computer and the server, and between folders on the server.
 - **Terminal:** Opens and closes at the bottom of the window, connected to the server of the tab.
@@ -46,7 +49,7 @@ The app is in English only.
 4. **Protocol:** SFTP only in the first version. FTP/FTPS in the second version; those connections have no terminal.
 5. **Same server in several tabs:** Allowed. Each tab has its own folder and terminal.
 6. **Search:** In the first version, filters the list of the open folder. Searching subfolders comes in a later version.
-7. **Group color:** Each server group has a color, chosen when the group is created. It shows which environment you are working in.
+7. **Group color:** Each server group has a color, chosen when the group is created and changed at any time. It shows which environment you are working in.
 8. **Undoing a move:** After a move within the server, "Undo" is offered for a short time.
 9. **First launch:** With no saved servers, only "Add server" is offered in the middle. With no open tab, refresh, search, the computer panel and the terminal are disabled.
 10. **Lost connection:** After three failed attempts, automatic retries stop and "Reconnect" appears. The last list stays visible but faded; files cannot be dragged in the meantime.

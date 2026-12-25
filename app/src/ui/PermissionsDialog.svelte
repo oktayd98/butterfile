@@ -107,17 +107,17 @@
 
 <style>
   h2 { margin: 0 0 4px; font-size: 20px; line-height: 1.25; font-weight: 600; }
-  p { margin: 0; color: #cfd1d8; overflow-wrap: anywhere; }
+  p { margin: 0; color: var(--text); overflow-wrap: anywhere; }
   table { width: 100%; margin: 14px 0; border-collapse: collapse; table-layout: fixed; }
   th { height: 34px; padding: 0; font-weight: 400; color: var(--soft); }
   tbody th { text-align: left; color: var(--ink); }
   td { padding: 0; text-align: center; border-top: 1px solid var(--line); }
   tbody th { border-top: 1px solid var(--line); }
   thead td { border: 0; }
-  [type="checkbox"] { width: 16px; height: 16px; margin: 0; vertical-align: middle; accent-color: #c3c5cc; }
+  [type="checkbox"] { width: 16px; height: 16px; margin: 0; vertical-align: middle; accent-color: var(--text); }
   label { display: flex; align-items: center; justify-content: space-between; }
-  .octal { width: 100px; height: 34px; padding: 0 11px; border: 1px solid #565963; border-radius: 6px; background: var(--bg); color: var(--ink); font: 14px var(--mono); }
+  .octal { width: 100px; height: 34px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); color: var(--ink); font: 14px var(--mono); }
   .note { margin-top: 14px; }
-  output { display: block; margin-top: 10px; color: #ffb3a6; overflow-wrap: anywhere; }
+  output { display: block; margin-top: 10px; color: var(--danger); overflow-wrap: anywhere; }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 </style>

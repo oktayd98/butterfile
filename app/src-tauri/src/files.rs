@@ -14,15 +14,15 @@ use std::{
 use butterfile_core::{Entry, EntryKind, Error, RemoteFile};
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
     http::{Request, Response, StatusCode, header},
     ipc::{self, InvokeBody},
-    window::Color,
 };
 
 use crate::{
     commands::connect,
     session::{Answer, App, Failure, Session},
+    theme,
 };
 
 const MB: u64 = 1024 * 1024;
@@ -176,8 +176,8 @@ pub async fn open_file(
         .title(name(&path))
         .inner_size(960.0, 720.0)
         .min_inner_size(480.0, 320.0)
-        .theme(Some(Theme::Dark))
-        .background_color(Color(0x1e, 0x1f, 0x23, 0xff))
+        .theme(theme::wanted(&handle))
+        .background_color(theme::background(&handle))
         .build();
     if let Err(error) = built {
         files.open.lock().unwrap().remove(&label);

@@ -40,7 +40,7 @@ await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, h
   await click(".menu button", "Delete group"); await click(".menu button", 'Delete "Personal", keep its servers'); await until(`!document.querySelector('[data-group="g3"]')`, "group deleted");
   ok((await servers("")) === "web-01,backup", "deleting a group keeps its servers");
   // the form: no group by default
-  await click(".add", "Add server"); ok((await c.evaluate(`document.querySelector("dialog select").selectedOptions[0].text`)) === "No group", "the group is optional");
+  await click(".add", "Add server"); ok((await c.evaluate(`document.querySelector("dialog .groups .on").innerText.trim()`)) === "No group", "the group is optional");
   const fill = async (label, v) => { await c.evaluate(`(()=>{const i=[...document.querySelectorAll("dialog label")].find(l=>l.innerText.trim().startsWith(${JSON.stringify(label)})).querySelector("input");i.focus();i.select()})()`); await type(v); };
   await fill("Server address", "example.com"); await fill("User name", "me"); await fill("Key file", "~/.ssh/none"); await shot("33-form"); await click("dialog button", "Save"); await until(`!document.querySelector("dialog")`, "saved");
   ok((await servers("")) === "web-01,backup,example.com", "saved without a group");

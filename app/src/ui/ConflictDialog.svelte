@@ -47,7 +47,7 @@
 
 <style>
   h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
-  p { margin: 0; font-size: 14px; line-height: 1.5; color: #cfd1d8; }
+  p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
   .files { max-height: 300px; margin-top: 14px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th { position: sticky; top: 0; padding: 7px 12px; background: var(--bar); text-align: left; font-weight: 600; color: var(--soft); }
@@ -57,6 +57,6 @@
   td span { color: var(--soft); }
   td .later { color: var(--ink); font-weight: 600; }
   .more { margin-top: 8px; font-size: 13px; }
-  .danger { color: #ffb3a6; }
+  .danger { color: var(--danger); }
   .acts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 </style>

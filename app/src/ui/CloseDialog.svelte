@@ -32,7 +32,7 @@
 
 <style>
   h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.25; font-weight: 600; }
-  p { margin: 0; font-size: 14px; line-height: 1.5; color: #cfd1d8; }
-  .danger { color: #ffb3a6; }
+  p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+  .danger { color: var(--danger); }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 </style>

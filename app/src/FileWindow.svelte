@@ -175,7 +175,7 @@
   .window { height: 100%; display: flex; flex-direction: column; }
   .text { flex: 1; min-height: 0; -webkit-user-select: text; user-select: text; }
   section { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
-  section p { margin: 0; max-width: 440px; font-size: 14px; color: #cfd1d8; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+  section p { margin: 0; max-width: 440px; font-size: 14px; color: var(--text); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
   /* The text appears with a delay so that it does not flash for small files. */
   .opening { opacity: 0; animation: appear 0.1s 0.3s forwards; }
   @keyframes appear { to { opacity: 1; } }
@@ -184,16 +184,16 @@
   .image:not(.actual) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 12px; }
   .image:not(.actual) img { max-width: 100%; max-height: 100%; }
   video { flex: 1; min-height: 0; width: 100%; background: #000; }
-  .note { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #3a3426; }
+  .note { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--warn-bg); }
   .note span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .bad { background: #43302d; }
+  .bad { background: var(--bad-bg); }
   .bad button { height: 30px; }
   footer { flex: none; display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--soft); }
   footer span { white-space: nowrap; }
   footer .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  footer button { height: 22px; padding: 0 10px; border-radius: 4px; background: #3d3f47; color: var(--ink); }
+  footer button { height: 22px; padding: 0 10px; border-radius: 4px; background: var(--button); color: var(--ink); }
   h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
-  p { margin: 0; font-size: 14px; line-height: 1.5; color: #cfd1d8; }
-  .danger { color: #ffb3a6; }
+  p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+  .danger { color: var(--danger); }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 </style>

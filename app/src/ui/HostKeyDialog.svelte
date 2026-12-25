@@ -49,13 +49,13 @@
 <style>
   h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.25; font-weight: 600; }
   .warn { display: flex; align-items: center; gap: 12px; }
-  p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: #cfd1d8; }
+  p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: var(--text); }
   .after { margin: 12px 0 0; color: var(--soft); }
   .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--soft); }
   .later { margin-top: 12px; }
   .copy { height: 28px; padding: 0 10px; border-radius: 5px; color: var(--ink); }
-  code { display: block; padding: 11px 12px; border-radius: 6px; background: #17181b; font: 13px/1.5 var(--mono); overflow-wrap: anywhere; user-select: text; }
-  .new { box-shadow: inset 0 0 0 1px #e8c46a; }
+  code { display: block; padding: 11px 12px; border-radius: 6px; background: var(--deep); font: 13px/1.5 var(--mono); overflow-wrap: anywhere; user-select: text; }
+  .new { box-shadow: inset 0 0 0 1px var(--warn); }
   label { display: flex; align-items: center; gap: 10px; margin-top: 16px; min-height: 28px; font-size: 14px; }
   input { width: 17px; height: 17px; margin: 0; accent-color: var(--ink); }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }

@@ -57,6 +57,17 @@ pub struct Settings {
     pub known_hosts: Vec<KnownHost>,
     /// The user does not want new versions to be installed automatically.
     pub updates_off: bool,
+    pub theme: Theme,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+    /// Follows the operating system.
+    System,
 }
 
 impl Settings {
@@ -87,6 +98,35 @@ impl Settings {
     pub fn remove_server(&mut self, id: &str) {
         self.servers.retain(|s| s.id != id);
         self.groups.iter_mut().for_each(|g| g.servers.retain(|s| s.id != id));
+    }
+
+    /// Adds the group or changes it. `members` are all of its servers: the ones that are new here
+    /// leave their old place, and the ones that are missing are kept without a group.
+    pub fn put_group(&mut self, id: &str, name: String, color: String, members: &[String]) -> Result<()> {
+        let at = self.groups.iter().position(|g| g.id == id).unwrap_or_else(|| {
+            let id = id.to_owned();
+            self.groups.push(Group { id, name: String::new(), color: String::new(), open: true, servers: Vec::new() });
+            self.groups.len() - 1
+        });
+        let group = &mut self.groups[at];
+        (group.name, group.color) = (name, color);
+        let (kept, left) = std::mem::take(&mut group.servers).into_iter().partition(|s| members.contains(&s.id));
+        group.servers = kept;
+        self.servers.extend::<Vec<_>>(left);
+        for member in members {
+            let server = self.server(member).cloned();
+            self.put_server(server.ok_or_else(|| Error::Settings("server not found".into()))?, Some(id))?;
+        }
+        Ok(())
+    }
+
+    /// Changes places with the group above or below, if there is one.
+    pub fn move_group(&mut self, id: &str, down: bool) {
+        let Some(at) = self.groups.iter().position(|g| g.id == id) else { return };
+        let to = if down { at + 1 } else { at.wrapping_sub(1) };
+        if to < self.groups.len() {
+            self.groups.swap(at, to);
+        }
     }
 
     /// The servers of the group are kept, without a group.

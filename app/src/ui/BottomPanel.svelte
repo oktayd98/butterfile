@@ -40,11 +40,11 @@
 </section>
 
 <style>
-  section { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--deep); }
+  section { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); }
   section[hidden] { display: none; }
   .grip { position: absolute; z-index: 1; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; }
   .tabs { display: flex; align-items: center; gap: 18px; height: 36px; flex: none; padding: 0 10px 0 18px; }
-  .tabs button:not(.close) { height: 36px; border-bottom: 2px solid transparent; color: #b3b5bd; }
+  .tabs button:not(.close) { height: 36px; border-bottom: 2px solid transparent; color: var(--mute); }
   .tabs .on:not(.close) { border-color: var(--accent); color: var(--ink); }
   .close { margin-left: auto; width: 28px; height: 28px; border-radius: 5px; display: grid; place-items: center; }
   .body { position: relative; flex: 1; min-height: 0; }

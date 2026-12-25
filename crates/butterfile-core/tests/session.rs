@@ -202,6 +202,59 @@ fn servers_move_between_groups_and_groups_may_be_empty() {
     assert_eq!(settings.servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["s2", "s1"]);
 }
 
+#[test]
+fn a_group_is_saved_with_its_servers_and_changes_places() {
+    let server = |id: &str| Server {
+        id: id.into(),
+        name: id.into(),
+        host: "example.com".into(),
+        port: 22,
+        user: "deploy".into(),
+        login: Login::Password,
+    };
+    let ids = |servers: &[Server]| servers.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+    let members = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    let mut settings = Settings::default();
+    for id in ["s1", "s2", "s3"] {
+        settings.put_server(server(id), None).unwrap();
+    }
+    settings.put_group("g1", "A".into(), "red".into(), &members(&["s1", "s2"])).unwrap();
+    settings.put_group("g2", "B".into(), "blue".into(), &[]).unwrap();
+    assert_eq!((ids(&settings.groups[0].servers), ids(&settings.servers)), (members(&["s1", "s2"]), members(&["s3"])));
+
+    // One leaves, one comes from no group, and one comes from another group.
+    settings.put_group("g1", "C".into(), "green".into(), &members(&["s2", "s3"])).unwrap();
+    assert_eq!((settings.groups[0].name.as_str(), settings.groups[0].color.as_str()), ("C", "green"));
+    assert_eq!((ids(&settings.groups[0].servers), ids(&settings.servers)), (members(&["s2", "s3"]), members(&["s1"])));
+    settings.put_group("g2", "B".into(), "blue".into(), &members(&["s2"])).unwrap();
+    assert_eq!((ids(&settings.groups[0].servers), ids(&settings.groups[1].servers)), (members(&["s3"]), members(&["s2"])));
+    assert!(settings.put_group("g2", "B".into(), "blue".into(), &members(&["missing"])).is_err());
+
+    let order = |settings: &Settings| settings.groups.iter().map(|g| g.id.clone()).collect::<Vec<_>>();
+    settings.move_group("g1", false);
+    assert_eq!(order(&settings), ["g1", "g2"]);
+    settings.move_group("g1", true);
+    assert_eq!(order(&settings), ["g2", "g1"]);
+    settings.move_group("g1", true);
+    assert_eq!(order(&settings), ["g2", "g1"]);
+}
+
+#[test]
+fn only_private_keys_are_offered() {
+    let dir = std::env::temp_dir().join(format!("butterfile-keys-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    write("id_rsa", "-----BEGIN RSA PRIVATE KEY-----\nx");
+    write("id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----\nx");
+    write("id_ed25519.pub", "ssh-ed25519 AAAA me");
+    write("cert.pem", "-----BEGIN CERTIFICATE-----\nx");
+    write("config", "Host x");
+    write("empty", "");
+    assert_eq!(butterfile_core::private_keys(&dir), ["id_ed25519", "id_rsa"]);
+    assert!(butterfile_core::private_keys(&dir.join("missing")).is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Writes to and deletes from the real operating system vault; run by hand.
 #[test]
 #[ignore = "adds a temporary entry to this computer's password vault"]

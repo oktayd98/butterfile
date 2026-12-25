@@ -451,14 +451,14 @@
     section:not(.local) > .head, section:not(.local) > .list :global(.row) { grid-template-columns: minmax(100px, 1fr) 72px; }
     .head .modified, .head .mode, .list :global(.row .modified), .list :global(.row .mode) { display: none; }
   }
-  .head { flex: none; height: 32px; margin: 0 12px 0 6px; border-bottom: 1px solid var(--line); color: #b3b5bd; }
+  .head { flex: none; height: 32px; margin: 0 12px 0 6px; border-bottom: 1px solid var(--line); color: var(--mute); }
   .head button { text-align: left; white-space: nowrap; overflow: hidden; }
   .head button:hover { color: var(--ink); }
   .head .size { text-align: right; }
   .list { position: relative; flex: 1; min-height: 0; overflow: hidden scroll; outline: none; contain: strict; }
   .over .list { box-shadow: inset 0 0 0 2px var(--accent); }
   .list::-webkit-scrollbar { width: 12px; }
-  .list::-webkit-scrollbar-thumb { background: #4a4d57; border: 3px solid var(--bg); border-radius: 6px; min-height: 40px; }
+  .list::-webkit-scrollbar-thumb { background: var(--raised); border: 3px solid var(--bg); border-radius: 6px; min-height: 40px; }
   .list :global(.row) {
     position: absolute; left: 6px; right: 0; top: 0; height: 30px; line-height: 30px; contain: strict;
     border-radius: 5px; color: var(--soft);
@@ -467,7 +467,7 @@
   .list :global(.row > span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list :global(.row > .name) { color: var(--ink); }
   .list :global(.row > .size) { text-align: right; }
-  .list :global(.row:hover) { background: rgba(255, 255, 255, 0.04); }
+  .list :global(.row:hover) { background: var(--shade); }
   .list :global(.row.selected) { background: var(--selected); }
   .list:focus-visible :global(.row.selected) { box-shadow: inset 2px 0 0 var(--ink); }
   .list :global(.row.moving) { opacity: 0.45; }
@@ -479,13 +479,13 @@
   .list :global(.row b:empty) { display: none; }
   .list :global(i) {
     display: inline-block; width: 16px; height: 16px; margin-right: 9px; vertical-align: -3px;
-    background: url("/file.svg");
+    background: var(--file);
   }
   .list :global(i.dir) { background-image: url("/folder.svg"); }
-  .list :global(i.link) { background-image: url("/link.svg"); }
-  .area { position: absolute; z-index: 1; border: 1px solid rgba(255, 255, 255, 0.55); background: rgba(255, 255, 255, 0.1); pointer-events: none; }
+  .list :global(i.link) { background-image: var(--link); }
+  .area { position: absolute; z-index: 1; border: 1px solid var(--mute); background: var(--shade-2); pointer-events: none; }
   .empty {
-    position: absolute; inset: 80px 24px auto; margin: 0; text-align: center; color: #b3b5bd; pointer-events: none;
+    position: absolute; inset: 80px 24px auto; margin: 0; text-align: center; color: var(--mute); pointer-events: none;
     overflow-wrap: anywhere;
   }
 </style>

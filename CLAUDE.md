@@ -19,7 +19,7 @@ Butterfile is an SFTP file manager and terminal for Windows and macOS. The name 
 
 - The design sources and the prototype are in the `oktayd98/butterfile-prototype` repository; do not copy them here.
 - Canvas: https://claude.ai/artifact/MP8QC2UQaK6iBLm8ZimYuC. Build the screens whose names start with "Seçilen yön" and "Durum". Logo 2 (the letter B) was chosen; Logo 1 and 3 are there only for comparison. A, B and C are there only for comparison.
-- Dark, neutral gray UI. Color only identifies the server group: active tab, address bar, terminal line, server list and drop target. Buttons, selection and progress bars do not use the group color.
+- Neutral gray UI, in a dark and a light theme (the user asked for the light one on December 25, 2026). All colors are variables in `app/src/app.css`; do not write color values into components. Color only identifies the server group: active tab, address bar, terminal line, server list and drop target. Buttons, selection and progress bars do not use the group color.
 - Font: Segoe UI on Windows, San Francisco on macOS (the system font).
 
 ## Architecture

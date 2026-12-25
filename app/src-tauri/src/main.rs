@@ -7,6 +7,7 @@ mod drag;
 mod files;
 mod session;
 mod terminal;
+mod theme;
 mod updates;
 
 use butterfile_core::{Transfers, Vault};
@@ -20,7 +21,10 @@ fn main() {
             let (app, window) = (context.app_handle().clone(), context.webview_label().to_owned());
             tauri::async_runtime::spawn(async move { responder.respond(files::serve(app, window, request).await) });
         })
-        .on_window_event(files::on_window_event)
+        .on_window_event(|window, event| {
+            theme::on_window_event(window, event);
+            files::on_window_event(window, event);
+        })
         .setup(|app| {
             #[cfg(target_os = "macos")]
             own_quit(app.handle())?;
@@ -44,6 +48,7 @@ fn main() {
             app.manage(App::new(store, vault, transfers));
             app.manage(files::Files::default());
             app.manage(updates::Updates::default());
+            theme::open_main(app)?;
             updates::start(app.handle());
             Ok(())
         })
@@ -52,6 +57,8 @@ fn main() {
             commands::save_server,
             commands::delete_server,
             commands::move_server,
+            commands::save_group,
+            commands::move_group,
             commands::delete_group,
             commands::set_group_open,
             commands::connect,
@@ -63,6 +70,7 @@ fn main() {
             commands::list,
             commands::list_computer,
             commands::places,
+            commands::ssh_keys,
             commands::move_entries,
             commands::create_folder,
             commands::create_file,
@@ -76,6 +84,8 @@ fn main() {
             commands::download,
             commands::steer_transfer,
             commands::retry_transfer,
+            theme::theme,
+            theme::set_theme,
             drag::start_drag,
             files::open_file,
             files::file_info,

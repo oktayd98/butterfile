@@ -53,7 +53,7 @@
 
 <style>
   h2 { margin: 0 0 14px; font-size: 20px; line-height: 1.25; font-weight: 600; }
-  input { width: 100%; height: 36px; padding: 0 11px; border: 1px solid #565963; border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
-  output { display: block; margin-top: 10px; color: #ffb3a6; overflow-wrap: anywhere; }
+  input { width: 100%; height: 36px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  output { display: block; margin-top: 10px; color: var(--danger); overflow-wrap: anywhere; }
   .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 </style>
