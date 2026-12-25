@@ -109,6 +109,8 @@ export const api = {
   list: (server: string, path: string) => listing("list", { server, path }),
   listComputer: (path: string) => listing("list_computer", { path }),
   sshKeys: () => invoke<string[]>("ssh_keys"),
+  /** Resolves to `null` if the user closes the file window. */
+  browseKey: () => invoke<string | null>("browse_key"),
   places: () => invoke<Places>("places"),
   move: (server: string, from: string, names: string[], to: string, overwrite: string[]) =>
     invoke<{ names: string[]; failure: Failure | null; conflicts: string[]; blocked: string[] }>(

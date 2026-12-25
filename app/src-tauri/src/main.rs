@@ -14,7 +14,17 @@ use butterfile_core::{Transfers, Vault};
 use session::App;
 use tauri::{Emitter, Manager};
 
+/// The app is in English, and so are the windows that Windows shows for it, if it has the texts.
+#[cfg(windows)]
+fn speak_english() {
+    use windows::Win32::Globalization::{MUI_LANGUAGE_NAME, SetProcessPreferredUILanguages};
+    // A list of names, each of which ends with a zero.
+    let _ = unsafe { SetProcessPreferredUILanguages(MUI_LANGUAGE_NAME, windows::core::w!("en-US\0"), None) };
+}
+
 fn main() {
+    #[cfg(windows)]
+    speak_english();
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("remote", |context, request, responder| {
@@ -71,6 +81,7 @@ fn main() {
             commands::list_computer,
             commands::places,
             commands::ssh_keys,
+            commands::browse_key,
             commands::move_entries,
             commands::create_folder,
             commands::create_file,

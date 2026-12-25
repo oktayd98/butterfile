@@ -35,6 +35,8 @@
   let found = $state.raw<string[]>([]);
   /** The user types the path of a key that is not in the list. */
   let typing = $state(false);
+  /** The file window of the operating system is open. */
+  let browsing = $state(false);
   /** What to correct, and the id of the field it is about. */
   let error = $state.raw<{ text: string; field?: string } | null>(null);
   let saving = $state(false);
@@ -57,6 +59,19 @@
   function pickKey(event: Event & { currentTarget: HTMLSelectElement }) {
     typing = event.currentTarget.value === NEW;
     keyPath = typing ? "" : event.currentTarget.value;
+  }
+
+  async function browse() {
+    if (browsing) return;
+    browsing = true;
+    try {
+      const path = await api.browseKey();
+      if (path) [keyPath, typing, error] = [path, false, null];
+    } catch (e) {
+      error = { field: "key", text: `Could not open the file window: ${failure(e).message}.` };
+    } finally {
+      browsing = false;
+    }
   }
 
   const shownName = () => name.trim() || (type === "sftp" ? host.trim() : bucket.trim() || (type === "s3" && host.trim()) || "Amazon S3");
@@ -150,17 +165,20 @@
     </div>
     {#if kind === "key"}
       <div class="field">
+        <div class="two">
         {#if found.length && !typing}
-          <label>Key file
-            <select id="server-key" value={keyPath} onchange={pickKey}>
+          <label class="grow">Key file
+            <select id="server-key" title={keyPath} value={keyPath} onchange={pickKey}>
               {#each found.includes(keyPath) || !keyPath ? found : [keyPath, ...found] as path (path)}<option value={path}>{path}</option>{/each}
               <option value={NEW}>Another file</option>
             </select>
           </label>
         {:else}
           <!-- svelte-ignore a11y_autofocus -->
-          <label>Key file<input id="server-key" bind:value={keyPath} placeholder="~/.ssh/id_ed25519" spellcheck="false" aria-invalid={error?.field === "key"} autofocus={typing} /></label>
+          <label class="grow">Key file<input id="server-key" bind:value={keyPath} placeholder="~/.ssh/id_ed25519" spellcheck="false" aria-invalid={error?.field === "key"} autofocus={typing} /></label>
         {/if}
+          <button type="button" class="secondary" disabled={browsing} onclick={browse}>Browse</button>
+        </div>
         {@render wrong("key")}
       </div>
       <label>Key passphrase<input type="password" bind:value={secret} autocomplete="new-password" placeholder={first?.login.kind === "key" ? "Leave empty to keep it" : "Leave empty if there is none"} /></label>

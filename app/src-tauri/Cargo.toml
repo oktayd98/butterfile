@@ -12,11 +12,17 @@ tauri-build = { version = "2", features = [] }
 butterfile-core.workspace = true
 butterfile-dragout.workspace = true
 butterfile-test-server = { workspace = true, optional = true }
+# The file window of the operating system.
+rfd = { version = "0.18", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-updater = "2.14"
 tokio.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Same version as Tauri 2.13.
+windows = { version = "0.62", features = ["Win32_Globalization"] }
 
 [features]
 # For trying the app without a real server; not part of release builds.

@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     future::Future,
-    path::PathBuf,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::Arc,
     time::{Duration, Instant},
@@ -477,12 +477,44 @@ pub fn places(handle: AppHandle) -> Places {
     }
 }
 
+fn key_home(handle: &AppHandle) -> Answer<PathBuf> {
+    #[cfg(feature = "demo-server")]
+    if let Some(home) = std::env::var_os("BUTTERFILE_LOCAL_DIR") {
+        return Ok(home.into());
+    }
+    handle.path().home_dir().map_err(|e| Failure::new("failed", e.to_string()))
+}
+
+/// Lets the user choose a key file in the file window of the operating system. `None` if it was closed.
+#[tauri::command]
+pub async fn browse_key(window: tauri::WebviewWindow) -> Answer<Option<String>> {
+    let home = key_home(window.app_handle())?;
+    let keys = home.join(".ssh");
+    let start = if keys.is_dir() { keys } else { home.clone() };
+    let dialog = rfd::AsyncFileDialog::new().set_parent(&window).set_title("Choose a key file").set_directory(start);
+    // `.ssh` is hidden there.
+    #[cfg(target_os = "macos")]
+    let dialog = dialog.set_show_hidden_files(true);
+    let Some(file) = dialog.pick_file().await else { return Ok(None) };
+    Ok(Some(key_path(file.path(), &home)))
+}
+
+/// `chosen` as `ssh_keys` would write it. Windows hides the ending `.pub`, so the public half of a key
+/// is easily chosen by mistake; the private one next to it is meant.
+fn key_path(chosen: &Path, home: &Path) -> String {
+    let private = chosen.with_extension("");
+    let public = chosen.extension().is_some_and(|e| e.eq_ignore_ascii_case("pub"));
+    let path = if public && private.is_file() { &private } else { chosen };
+    match path.strip_prefix(home) {
+        Ok(rest) => format!("~/{}", rest.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")),
+        Err(_) => path.to_string_lossy().into_owned(),
+    }
+}
+
 /// Paths of the private keys in the usual folder, as the user would write them.
 #[tauri::command]
 pub async fn ssh_keys(handle: AppHandle) -> Answer<Vec<String>> {
-    let home = handle.path().home_dir().map_err(|e| Failure::new("failed", e.to_string()))?;
-    #[cfg(feature = "demo-server")]
-    let home = std::env::var_os("BUTTERFILE_LOCAL_DIR").map(PathBuf::from).unwrap_or(home);
+    let home = key_home(&handle)?;
     blocking(move || Ok(private_keys(&home.join(".ssh")).iter().map(|name| format!("~/.ssh/{name}")).collect())).await
 }
 
