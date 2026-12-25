@@ -15,6 +15,7 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 
 - **Files:** browse, upload, download, move, rename, delete, and change permissions. Type or paste a path in the address bar to go straight there. Folders with 50,000 files open and scroll smoothly.
 - **Open and edit:** double-click a file on the server to edit text with syntax colors, look at a picture, or play a video or sound, each in its own window.
+- **Amazon S3:** open a bucket like a server, or connect to another service with the same interface.
 - **Drag and drop:** between your computer and the server, between folders on the server, and to and from Explorer or Finder.
 - **Terminal:** opens in the same window, on the same connection.
 - **Transfers:** a queue with progress, pause, cancel and retry. If files exist already, you see both dates and sizes and choose: overwrite, overwrite only older files, or skip. A file gets its real name on the server only when it is complete.
@@ -32,7 +33,8 @@ Butterfile is at an early stage. It works on Windows and macOS, but has been tri
 - Moving never merges folders that have the same name.
 - In the panel with your computer's files you cannot create, rename or delete, and it is refreshed with F5 only.
 - Only text stored as UTF-8 can be edited, up to 20 MB. Which videos play depends on the system.
-- FTP, S3 and folder synchronization are not part of the first version.
+- On S3, folders cannot be renamed or moved yet, and neither can files over 5 GB. S3 was tried with one Amazon bucket; other S3 services were not tried.
+- FTP and folder synchronization are not part of the first version.
 
 ## Contributing
 
