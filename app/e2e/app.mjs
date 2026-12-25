@@ -19,7 +19,9 @@ function helpers(c, out) {
   const mouse = (type, x, y, extra = {}) => c.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, ...extra });
   const type = (text) => c.send("Input.insertText", { text });
   const enter = () => c.evaluate(`for (const t of ["keydown","keyup"]) document.activeElement.dispatchEvent(new KeyboardEvent(t,{key:"Enter",keyCode:13,bubbles:true}))`);
-  return { shot, until, has, click, mouse, type, enter };
+  /** Picks the entry `text` of a list, as the user would. */
+  const pick = (id, text) => c.evaluate(`(()=>{const s=document.getElementById(${JSON.stringify(id)});s.focus();s.value=[...s.options].find(o=>o.text===${JSON.stringify(text)}).value;for(const t of ["input","change"])s.dispatchEvent(new Event(t,{bubbles:true}))})()`);
+  return { shot, until, has, click, mouse, type, enter, pick };
 }
 
 /** Runs `test` against the app and closes it afterwards. `root`: the repository, `out`: for screenshots. */
@@ -34,7 +36,7 @@ export async function drive(root, out, env, test) {
     c.on("Runtime.consoleAPICalled", (p) => ["error", "warning"].includes(p.type) && errors.push(p.args.map((a) => a.value ?? a.description).join(" ")));
     c.on("Log.entryAdded", (p) => errors.push(p.entry.text + " " + (p.entry.url ?? "")));
     await c.send("Runtime.enable"); await c.send("Log.enable");
-    const { shot, until, has, click, mouse, type, enter } = helpers(c, out);
+    const { shot, until, has, click, mouse, type, enter, pick } = helpers(c, out);
     // Helpers for the window that was opened last, such as a file window.
     const known = [c.id];
     const other = async () => {
@@ -48,7 +50,7 @@ export async function drive(root, out, env, test) {
     // A click sent before the first frame is drawn hits nothing.
     await until(`!!document.querySelector("main .start")`, "start screen");
     await c.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
-    await test({ app, c, shot, until, has, click, mouse, type, enter, invoke, rows, ok, other });
+    await test({ app, c, shot, until, has, click, mouse, type, enter, pick, invoke, rows, ok, other });
     console.log("console errors:", errors.length ? errors : "none");
   } catch (e) { console.log("FAIL", e.message); process.exitCode = 1; }
   finally { c?.close(); app.kill(); }

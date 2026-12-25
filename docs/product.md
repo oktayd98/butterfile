@@ -34,7 +34,7 @@ The app is in English only.
 - **Right-click menu on the server:** Download, rename, permissions, copy path, delete, new folder and new file.
 - **Server list:** Saved servers on the left. A group is optional; servers without one are under "Ungrouped". Each group opens and closes, and stays in the list when it is empty. Dragging a server moves it into or out of a group.
 - **Managing groups:** "New group" is below the list, next to "Add server". A group has a name, one of eight colors and a list of its servers; all three can be changed later in one dialog. The buttons on a group or server appear when it is pointed at and open the same menu as a right click. Groups can be moved up and down.
-- **Adding a server:** The address field also takes a pasted command or link, such as `ssh me@example.com -p 2222`, and fills in the other fields. Private keys in `~/.ssh` are offered. A mistake is explained at the field it is about.
+- **Adding a server:** The address field also takes a pasted command or link, such as `ssh me@example.com -p 2222`, and fills in the other fields. Private keys in `~/.ssh` are offered in a list. A mistake is explained at the field it is about.
 - **Theme:** Dark, light, or the same as the system. Dark is the default. It applies at once to all windows, including the terminal and the editor.
 - **File list:** The main area in the middle. Shows name, date, size, ownership and permissions.
 - **Drag and drop:** Between the computer and the server, and between folders on the server.

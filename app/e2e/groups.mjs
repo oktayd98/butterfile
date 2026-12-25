@@ -13,7 +13,7 @@ writeFileSync(dir + "/.ssh/id_rsa", "-----BEGIN RSA PRIVATE KEY-----\n");
 writeFileSync(dir + "/.ssh/id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----\n");
 writeFileSync(dir + "/.ssh/id_ed25519.pub", "ssh-ed25519 AAAA");
 
-await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, has, click, mouse, type, invoke, ok, other }) => {
+await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, has, click, mouse, type, pick, invoke, ok, other }) => {
   const text = (selector) => c.evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText.trim() ?? null`);
   const value = (id) => c.evaluate(`document.getElementById(${JSON.stringify(id)}).value`);
   const groups = () => c.evaluate(`[...document.querySelectorAll('.group[data-group]:not([data-group=""])')].map(g=>g.querySelector(".title .name").innerText+":"+[...g.querySelectorAll(".server .name")].map(e=>e.innerText)).join(" ")`);
@@ -50,12 +50,13 @@ await drive(root, out, { BUTTERFILE_LOCAL_DIR: dir }, async ({ c, shot, until, h
   ok((await c.evaluate(`[...document.querySelectorAll("dialog .servers :checked")].map(e=>e.closest("label").innerText.trim()).join()`)) === "staging", "a new group starts with the server"); await click("dialog button", "Cancel"); await gone();
 
   // adding a server from a group
-  await press("Add a server to Test"); await until(`document.getElementById("server-key")?.value==="~/.ssh/id_ed25519"`, "key found"); ok((await text("dialog .groups .on")) === "Test", "the group is chosen already, and a key was found");
+  await press("Add a server to Test"); await until(`document.getElementById("server-key")?.value==="~/.ssh/id_ed25519"`, "key found"); ok((await c.evaluate(`document.getElementById("server-groups").selectedOptions[0].text`)) === "Test", "the group is chosen already, and a key was found");
   await click("dialog button", "Save"); ok((await text("dialog output")) === "Enter the server address." && (await c.evaluate(`document.activeElement.id`)) === "server-host", "a mistake is shown at its field");
-  await type("ssh deploy@shop.example.com -p 2222"); await click("dialog .found .chip", "id_rsa");
+  await type("ssh deploy@shop.example.com -p 2222"); await pick("server-key", "~/.ssh/id_rsa");
   ok([await value("server-host"), await value("server-port"), await value("server-user"), await value("server-key")].join() === "shop.example.com,2222,deploy,~/.ssh/id_rsa", "a pasted command fills the fields");
-  await shot("85-add-server");
-  await click("dialog .groups .chip", "New group"); await c.evaluate(`document.getElementById("server-group").focus()`); await type("Shops"); await press("Orange"); await wait(50); await shot("86-add-with-group");
+  await wait(50); await shot("85-add-server");
+  await pick("server-key", "Another file"); await until(`document.activeElement.matches("input#server-key")`, "path field"); await type("D:/keys/shop"); ok((await value("server-key")) === "D:/keys/shop", "a key that is not in the list can be typed");
+  await pick("server-groups", "Create a new group"); await until(`!!document.getElementById("server-group")`, "new group"); await c.evaluate(`document.getElementById("server-group").focus()`); await type("Shops"); await press("Orange"); await wait(50); await shot("86-add-with-group");
   await c.evaluate(`[...document.querySelectorAll("dialog .acts button")].find(b=>b.innerText==="Save").click()`); await gone();
   ok((await groups()).endsWith("Shops:shop.example.com"), "saved into a new group: " + (await groups()));
 
